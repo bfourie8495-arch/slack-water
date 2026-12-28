@@ -1,17 +1,24 @@
-/** Wet silt and signal-flag colours. Crews differ in hue and are both much darker than the ground. */
+/** Wet silt, dry sand and signal flags. Crews differ in hue, and both are far darker than the ground. */
 export const PALETTE = {
-  ground: '#cdbba6',
-  damp: '#bfab95',
-  salt: '#dccdba',
-  ripple: '#ae9983',
   trench: '#2d3f45',
-  shelf: '#8f7c69',
+  low: '#b59f89',
+  lowMark: '#9c8671',
+  high: '#dfceb4',
+  highMark: '#cfbb9d',
+  shelf: '#947d66',
+  silt: '#7d6a69',
+  siltMark: '#695756',
+  rock: '#5b6170',
+  rockTop: '#7d8495',
+  water: '#2f8a99',
+  foam: '#e6f4f1',
   ink: '#1f2430',
   cream: '#fbf4e6',
-  shadow: 'rgba(31, 36, 48, 0.2)',
+  alarm: '#ffb42e',
+  shadow: 'rgba(31, 36, 48, 0.22)',
   crews: [
     { hull: '#e0452b', deck: '#fbf4e6', dark: '#8f2415' },
-    { hull: '#34408f', deck: '#e8ecff', dark: '#1d2560' },
+    { hull: '#34408f', deck: '#dfe4ff', dark: '#1d2560' },
   ],
 } as const;
 

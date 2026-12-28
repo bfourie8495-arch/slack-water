@@ -61,3 +61,50 @@ Why: redrawing the shapes every frame was the biggest cost. On a test machine sl
 60 units standing still fell from 51 to 38 ms. With all 60 selected and moving it is still about 50 ms, well
 short of the 16.7 ms target. That machine has no graphics chip, so the phone's own reading decides whether
 more work is needed. First candidate if so: stamp the selection rings too.
+
+**Phone result:** 120fps with the slowest frame at 9 ms on the target phone, and the controls "made sense".
+Hits and misses weren't counted, so the 2-in-10 miss limit was passed on feel, not measured.
+
+## Milestone 2: combat and the tide
+
+**A flow field is a table of "which tile next", worked out backwards from the goal.**
+Why: one table serves every unit going to the same place. The tide is part of the table's key, so when it turns,
+units use a table made for the new conditions. Units look ahead along the route and cut straight across open
+ground, so they don't zigzag.
+Rejected: a separate route per unit, which repeats the same work for a whole group.
+
+**Units wait at the water's edge and carry on when it drains.** Yours show a small wave while they wait.
+Why: refusing the order, or walking in and drowning, would both punish a mis-tap.
+
+**Flooded ground is costly, not impassable, for a unit already standing in it.**
+Why: it can then find the quickest way out. A unit on dry ground never steps in by itself.
+
+**Caught units lose 4% of full health a second and move at 45% speed.**
+Why: with the 20-second warning they can nearly always be saved, but ignoring them for a whole flood is fatal.
+
+**An idle Bulwark holds its exact spot. Everyone else chases a little, then returns.**
+Why: the first version chased, got lured out of the gap it was guarding, and let raiders through. To send
+Bulwarks forward, order them to attack.
+
+**Skimmers have a very short range.**
+Why: at first Lobbers beat them 4-0, because a Skimmer could shoot from just outside the Lobber's blind spot.
+They now have to get right in, which is also what makes Bulwarks dangerous to them.
+
+**Lobbers can't fire while moving, and shells land where the target was.**
+Why: a ring shows where each shell will land, so moving is a real defence.
+
+**All damage lands at the end of the tick.**
+Why: otherwise whoever is first in the list wins even fights.
+
+**The map is the same turned upside down.**
+Why: neither side has an advantage, so balance problems are about units, not geography.
+
+**Both sides get equal reinforcements at fixed times.** Scaffolding, removed in milestone 3.
+Why: without them every battle ended in about 45 seconds, before the first flood at 90. They stand in for the
+economy, so the tide can be judged now.
+
+**The opponent is a stand-in.** It attacks, prefers targets it beats, and leaves low ground when the tide is due.
+It gives orders through the same commands as the player. The real AI is milestone 4.
+
+**What the simulations say:** two stand-ins playing each other won 12 and 18 of 30, within chance for an even map.
+A typical match lasted 4 minutes 40. A player who does nothing lost 18 of 20.

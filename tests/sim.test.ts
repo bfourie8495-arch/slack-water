@@ -1,18 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, UNIT_TYPES } from '../src/config';
-import { createTrialWorld, createWorld, spawnUnit, step, type Command, type World } from '../src/sim/world';
-
-const TICKS = CONFIG.sim.ticksPerSecond;
-const run = (world: World, seconds: number) => {
-  for (let i = 0; i < seconds * TICKS; i++) step(world);
-};
-const move = (world: World, x: number, y: number, unitIds = world.units.map((u) => u.id)): Command => ({
-  kind: 'move',
-  player: 0,
-  unitIds,
-  x,
-  y,
-});
+import { flatMap } from '../src/sim/map';
+import { createWorld, spawnUnit, step, type World } from '../src/sim/world';
+import { createTrialWorld, move, run } from './helpers';
 
 /** How deep the worst pair of units is overlapping, in tiles. */
 function worstOverlap(world: World): number {
@@ -28,7 +18,7 @@ function worstOverlap(world: World): number {
 
 describe('one unit', () => {
   it.each(UNIT_TYPES)('%s reaches the exact spot in the time its speed implies', (type) => {
-    const world = createWorld(1);
+    const world = createWorld(1, flatMap());
     const unit = spawnUnit(world, 0, type, 10, 10);
     step(world, [move(world, 22, 15)]);
     const expected = 13 / CONFIG.units[type].speed;
@@ -40,14 +30,14 @@ describe('one unit', () => {
   });
 
   it('starts moving on the tick the order arrives', () => {
-    const world = createWorld(1);
+    const world = createWorld(1, flatMap());
     const unit = spawnUnit(world, 0, 'bulwark', 10, 10, Math.PI);
     step(world, [move(world, 20, 10)]);
     expect(unit.x).toBeGreaterThan(10);
   });
 
   it('stops at the edge when sent off the map', () => {
-    const world = createWorld(1);
+    const world = createWorld(1, flatMap());
     const unit = spawnUnit(world, 0, 'skimmer', 5, 5);
     step(world, [move(world, -50, 900)]);
     run(world, 15);
@@ -58,7 +48,7 @@ describe('one unit', () => {
   });
 
   it('turns the short way round', () => {
-    const world = createWorld(1);
+    const world = createWorld(1, flatMap());
     const unit = spawnUnit(world, 0, 'lobber', 30, 20, 3);
     step(world, [move(world, 20, 19)]); // just the other side of straight left
     run(world, 1);
@@ -97,7 +87,7 @@ describe('groups', () => {
   });
 
   it('meeting head-on slide past instead of locking', () => {
-    const world = createWorld(1);
+    const world = createWorld(1, flatMap());
     const a = spawnUnit(world, 0, 'bulwark', 10, 20);
     const b = spawnUnit(world, 0, 'bulwark', 20, 20);
     step(world, [move(world, 20, 20, [a.id]), move(world, 10, 20, [b.id])]);
@@ -128,7 +118,7 @@ describe('groups', () => {
 
 describe('rules', () => {
   it("ignores orders for another crew's units, unknown units and nonsense places", () => {
-    const world = createWorld(1);
+    const world = createWorld(1, flatMap());
     const mine = spawnUnit(world, 0, 'hauler', 10, 10);
     const theirs = spawnUnit(world, 1, 'hauler', 20, 10);
     step(world, [move(world, 30, 30, [theirs.id, 999]), move(world, NaN, 5, [mine.id])]);
@@ -148,7 +138,6 @@ describe('rules', () => {
     expect(play()).toBe(play());
   });
 
-  // Straight after the order matters: its `best` starts at Infinity, which JSON can't store.
   it.each([0, 3])('carries on identically after saving and loading %i seconds into a move', (seconds) => {
     const original = createTrialWorld(42, 20);
     step(original, [move(original, 50, 30)]);

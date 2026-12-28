@@ -4,5 +4,5 @@
     "lib": ["ES2022"],
     "types": []
   },
-  "include": ["src/sim", "src/config.ts"]
+  "include": ["src/sim", "src/ai", "src/config.ts"]
 }

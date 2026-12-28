@@ -2,6 +2,8 @@
   --ink: #1f2430;
   --cream: #fbf4e6;
   --trench: #2d3f45;
+  --water: #1f6f7c;
+  --alarm: #ffb42e;
 }
 
 * {
@@ -44,16 +46,49 @@ canvas {
   pointer-events: none;
 }
 
-.left {
+.left,
+.right {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
-  gap: 10px;
+}
+
+.right {
+  justify-content: flex-end;
+}
+
+.middle {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 0 8px;
+}
+
+/* The tide is the most important thing on screen, so it is the one thing that changes colour. */
+.tide {
+  padding: 13px 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--cream);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tide[data-phase='warning'] {
+  background: var(--alarm);
+}
+
+.tide[data-phase='flood'] {
+  background: var(--water);
+  color: #fff;
 }
 
 button {
   min-width: 44px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 13px;
   border: 2.5px solid var(--ink);
   border-radius: 10px;
   background: var(--cream);
@@ -78,15 +113,6 @@ button:focus-visible {
   display: none !important;
 }
 
-#clear {
-  grid-column: 2;
-}
-
-#full {
-  grid-column: 3;
-  justify-self: end;
-}
-
 .readout {
   padding: 6px 8px;
   border-radius: 6px;
@@ -94,6 +120,29 @@ button:focus-visible {
   color: var(--cream);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+.result {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px 40px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--cream);
+  transform: translate(-50%, -50%);
+}
+
+.result h1,
+.result p {
+  margin: 0;
+}
+
+.result h1 {
+  font-size: 34px;
 }
 
 .turn {

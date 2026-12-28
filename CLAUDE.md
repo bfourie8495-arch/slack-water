@@ -26,8 +26,9 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 - Not in v1: campaign, multiplayer, accounts, upgrades, extra factions, map editor.
 
 ## Milestones
-1. Controls only: 20 units, empty map. **Built, awaiting phone feedback.**
-2. Combat between two groups, plus the tide. If it isn't fun without an economy, fix that before going on.
+1. Controls only: 20 units, empty map. **Done.** 120fps on the target phone.
+2. Combat between two groups, plus the tide. **Built, awaiting phone feedback.** If it isn't fun without an
+   economy, fix that before going on. `src/sim/battle.ts` and `src/ai/sparring.ts` are scaffolding for this.
 3. Economy, buildings and production.
 4. AI that gathers, builds, attacks and reacts to the tide, under the same rules as the player.
 5. Balance, sound, save and resume, then installable offline use.

@@ -11,6 +11,9 @@ export interface ViewUnit {
   x: number;
   y: number;
   heading: number;
+  hp: number;
+  waiting: boolean;
+  drowning: boolean;
 }
 
 const C = CONFIG.controls;
@@ -21,13 +24,14 @@ export class Controller {
   box: Box | null = null;
   /** Units inside the box right now, shown live because the finger hides one corner of it. */
   boxed: ViewUnit[] = [];
-  marker: { x: number; y: number; t: number } | null = null;
+  /** The last order given, for the renderer to confirm. An attack marker follows its target. */
+  marker: { x: number; y: number; t: number; targetId: number | null } | null = null;
 
   private glide = { vx: 0, vy: 0 };
   private lastPick: { x: number; y: number; t: number; type: UnitType } | null = null;
 
   constructor(
-    private readonly player: number,
+    readonly player: number,
     private readonly camera: Camera,
     private readonly view: () => readonly ViewUnit[],
     private readonly issue: (command: Command) => void,
@@ -67,6 +71,13 @@ export class Controller {
     }
   }
 
+  /** Forget units that have been lost. */
+  prune(): void {
+    if (this.selection.size === 0) return;
+    const alive = new Set(this.view().map((unit) => unit.id));
+    for (const id of this.selection) if (!alive.has(id)) this.selection.delete(id);
+  }
+
   /** Keep a flicked map gliding. `dt` is milliseconds. */
   update(dt: number): void {
     if (this.glide.vx === 0 && this.glide.vy === 0) return;
@@ -96,6 +107,11 @@ export class Controller {
     }
 
     const unit = this.pick(x, y);
+    if (unit && unit.owner !== this.player) {
+      this.issue({ kind: 'attack', player: this.player, unitIds: [...this.selection], targetId: unit.id });
+      this.marker = { x: unit.x, y: unit.y, t, targetId: unit.id };
+      return;
+    }
     if (unit) {
       this.select([unit]);
       this.lastPick = { x, y, t, type: unit.type };
@@ -106,14 +122,18 @@ export class Controller {
     const worldX = this.camera.toWorldX(x);
     const worldY = this.camera.toWorldY(y);
     this.issue({ kind: 'move', player: this.player, unitIds: [...this.selection], x: worldX, y: worldY });
-    this.marker = { x: worldX, y: worldY, t };
+    this.marker = { x: worldX, y: worldY, t, targetId: null };
   }
 
-  /** The best unit under a finger: whichever has its edge nearest the touch, within reach. */
+  /**
+   * The best unit under a finger: whichever has its edge nearest the touch, within reach.
+   * Enemies only count when you have someone to send at them.
+   */
   private pick(x: number, y: number): ViewUnit | null {
     let best: ViewUnit | null = null;
     let bestGap = Infinity;
-    for (const unit of this.mine()) {
+    for (const unit of this.view()) {
+      if (unit.owner !== this.player && this.selection.size === 0) continue;
       const radius = CONFIG.units[unit.type].radius * this.camera.zoom;
       const reach = this.selection.has(unit.id)
         ? radius + C.selectedReachPx

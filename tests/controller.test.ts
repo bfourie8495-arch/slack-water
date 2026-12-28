@@ -9,7 +9,17 @@ let units: ViewUnit[];
 let orders: Command[];
 let controller: Controller;
 
-const unit = (id: number, type: ViewUnit['type'], x: number, y: number, owner = 0): ViewUnit => ({ id, owner, type, x, y, heading: 0 });
+const unit = (id: number, type: ViewUnit['type'], x: number, y: number, owner = 0): ViewUnit => ({
+  id,
+  owner,
+  type,
+  x,
+  y,
+  heading: 0,
+  hp: 1,
+  waiting: false,
+  drowning: false,
+});
 const selected = () => [...controller.selection].sort((a, b) => a - b);
 /** Tap `offset` pixels to the right of a unit. */
 function tapUnit(target: ViewUnit, t: number, offset = 0): void {
@@ -90,6 +100,21 @@ describe('ordering', () => {
     expect(orders).toEqual([
       { kind: 'move', player: 0, unitIds: [3], x: expect.closeTo(38, 5), y: expect.closeTo(17, 5) },
     ]);
+  });
+
+  it('attacks an enemy you tap, keeping the selection for the next order', () => {
+    tapUnit(units[2]!, 0);
+    tapUnit(units[4]!, 900, 20);
+    expect(orders).toEqual([{ kind: 'attack', player: 0, unitIds: [3], targetId: 5 }]);
+    expect(selected()).toEqual([3]);
+  });
+
+  it('drops lost units from the selection', () => {
+    tapUnit(units[0]!, 0);
+    tapUnit(units[0]!, 200);
+    units = units.filter((u) => u.id !== 1);
+    controller.prune();
+    expect(selected()).toEqual([2]);
   });
 
   it('gives no order when nothing is selected', () => {

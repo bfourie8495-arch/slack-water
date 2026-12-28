@@ -1,19 +1,22 @@
 import { CONFIG } from '../config';
 import type { Controller, ViewUnit } from '../input/controller';
-import { createRng, nextRandom } from '../sim/rng';
+import type { GameMap } from '../sim/map';
+import type { Tide } from '../sim/tide';
+import type { Shell } from '../sim/world';
 import type { Camera } from './camera';
+import { drawShells, type Effects } from './effects';
 import { PALETTE } from './palette';
+import { Terrain } from './terrain';
 import { drawUnit } from './units';
 
-interface Mark {
-  x: number;
-  y: number;
-  size: number;
-  tilt: number;
-}
-
 export interface Scene {
+  map: GameMap;
   units: readonly ViewUnit[];
+  shells: readonly Shell[];
+  effects: Effects;
+  /** Simulation time including the part-tick since the last one, for anything drawn from tick numbers. */
+  tick: number;
+  tide: Tide;
   controller: Controller;
   hold: { x: number; y: number; progress: number } | null;
   now: number;
@@ -22,9 +25,7 @@ export interface Scene {
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   private ratio = 1;
-  private readonly damp = scatter(1, 46, 1.2, 3.4);
-  private readonly salt = scatter(2, 34, 0.5, 1.6);
-  private readonly ripples = scatter(3, 170, 0.5, 1.2);
+  private terrain: Terrain | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -40,94 +41,33 @@ export class Renderer {
     this.camera.resize(width, height);
   }
 
-  draw({ units, controller, hold, now }: Scene): void {
-    const { ctx, camera } = this;
-    ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    this.drawGround();
-    this.drawMarker(controller, now);
+  draw(scene: Scene): void {
+    const { ctx, camera, ratio } = this;
+    const { controller, now } = scene;
+    if (this.terrain?.map !== scene.map) this.terrain = new Terrain(scene.map);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.terrain.draw(ctx, camera, ratio, scene.tide, now);
 
     const lit = controller.box ? new Set(controller.boxed.map((unit) => unit.id)) : controller.selection;
-    const seen = units.filter((unit) => this.visible({ x: unit.x, y: unit.y, size: 2 }));
+    const seen = scene.units.filter((unit) => camera.sees(unit.x, unit.y, 2));
     this.drawShadows(seen);
+    this.drawDrowning(seen, now);
     this.drawRings(seen.filter((unit) => lit.has(unit.id)));
     for (const unit of seen) {
       const radius = CONFIG.units[unit.type].radius * camera.zoom;
       const x = camera.toScreenX(unit.x);
       const y = camera.toScreenY(unit.y);
-      drawUnit(ctx, unit.type, unit.owner, x, y, radius, unit.heading, this.ratio);
+      drawUnit(ctx, unit.type, unit.owner, x, y, radius, unit.heading, ratio);
     }
-    ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
+    drawShells(ctx, camera, scene.shells, scene.tick);
+    scene.effects.draw(ctx, camera, now);
+    this.drawHealth(seen, lit);
+    this.drawWaiting(seen.filter((unit) => unit.waiting && unit.owner === controller.player));
+    this.drawMarker(controller, scene.units, now);
     this.drawBox(controller);
-    if (hold && !controller.box) this.drawHold(hold);
-  }
-
-  private drawGround(): void {
-    const { ctx, camera } = this;
-    const { width, height } = CONFIG.map;
-    ctx.fillStyle = PALETTE.trench;
-    ctx.fillRect(0, 0, camera.width, camera.height);
-
-    const left = camera.toScreenX(0);
-    const top = camera.toScreenY(0);
-    const wide = width * camera.zoom;
-    const tall = height * camera.zoom;
-    const corner = 1.2 * camera.zoom;
-    const lip = 0.35 * camera.zoom;
-    ctx.fillStyle = PALETTE.shelf;
-    ctx.beginPath();
-    ctx.roundRect(left - lip, top - lip, wide + lip * 2, tall + lip * 2.6, corner + lip);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.ground;
-    ctx.beginPath();
-    ctx.roundRect(left, top, wide, tall, corner);
-    ctx.fill();
-
-    this.blobs(this.damp, PALETTE.damp);
-    this.blobs(this.salt, PALETTE.salt);
-
-    // One path and one stroke for all the ripples: far cheaper than a stroke each.
-    ctx.beginPath();
-    for (const mark of this.ripples) {
-      if (!this.visible(mark)) continue;
-      const x = camera.toScreenX(mark.x);
-      const y = camera.toScreenY(mark.y);
-      const size = mark.size * camera.zoom;
-      for (let line = -1; line <= 1; line++) {
-        const lineY = y + line * size * 0.42;
-        const half = size * (line === 0 ? 1 : 0.68);
-        ctx.moveTo(x - half, lineY);
-        ctx.quadraticCurveTo(x - half / 2, lineY - size * 0.26, x, lineY);
-        ctx.quadraticCurveTo(x + half / 2, lineY + size * 0.26, x + half, lineY);
-      }
-    }
-    ctx.lineWidth = Math.max(1, 0.07 * camera.zoom);
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = PALETTE.ripple;
-    ctx.stroke();
-  }
-
-  private blobs(marks: readonly Mark[], colour: string): void {
-    const { ctx, camera } = this;
-    ctx.beginPath();
-    for (const mark of marks) {
-      if (!this.visible(mark)) continue;
-      const x = camera.toScreenX(mark.x);
-      const y = camera.toScreenY(mark.y);
-      const size = mark.size * camera.zoom;
-      ctx.moveTo(x + size * Math.cos(mark.tilt), y + size * Math.sin(mark.tilt));
-      ctx.ellipse(x, y, size, size * 0.55, mark.tilt, 0, Math.PI * 2);
-    }
-    ctx.fillStyle = colour;
-    ctx.fill();
-  }
-
-  private visible(mark: { x: number; y: number; size: number }): boolean {
-    const { camera } = this;
-    const x = camera.toScreenX(mark.x);
-    const y = camera.toScreenY(mark.y);
-    const size = mark.size * camera.zoom;
-    return x > -size && y > -size && x < camera.width + size && y < camera.height + size;
+    if (scene.hold && !controller.box) this.drawHold(scene.hold);
   }
 
   private circles(units: readonly ViewUnit[], scale: number, extraPx: number, offset: number): void {
@@ -150,31 +90,97 @@ export class Renderer {
   }
 
   private drawRings(units: readonly ViewUnit[]): void {
-    const { ctx } = this;
     this.circles(units, 1.28, 2, 0);
-    ctx.lineWidth = 6;
+    this.outlined(6, 3, PALETTE.cream);
+  }
+
+  private drawDrowning(units: readonly ViewUnit[], now: number): void {
+    const { ctx } = this;
+    const beat = (now % 700) / 700;
+    this.circles(units.filter((unit) => unit.drowning), 1.1 + beat * 0.7, 0, 0);
+    ctx.globalAlpha = 1 - beat;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = PALETTE.foam;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  /** Stroke the current path in a colour with a dark edge, so it shows on any ground. */
+  private outlined(outer: number, inner: number, colour: string): void {
+    const { ctx } = this;
+    ctx.lineWidth = outer;
     ctx.strokeStyle = PALETTE.ink;
     ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = PALETTE.cream;
+    ctx.lineWidth = inner;
+    ctx.strokeStyle = colour;
     ctx.stroke();
   }
 
+  /** Bars show only for units that are hurt or selected, to keep the field uncluttered. */
+  private drawHealth(units: readonly ViewUnit[], lit: ReadonlySet<number>): void {
+    const { ctx, camera } = this;
+    const shown = units.filter((unit) => lit.has(unit.id) || unit.hp < CONFIG.units[unit.type].hp);
+    const box = (unit: ViewUnit) => {
+      const radius = CONFIG.units[unit.type].radius * camera.zoom;
+      const width = Math.max(22, radius * 1.9);
+      return { x: camera.toScreenX(unit.x) - width / 2, y: camera.toScreenY(unit.y) - radius * 1.35 - 9, width };
+    };
+    ctx.beginPath();
+    for (const unit of shown) {
+      const { x, y, width } = box(unit);
+      ctx.rect(x - 1.5, y - 1.5, width + 3, 8);
+    }
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fill();
+    for (const low of [false, true]) {
+      ctx.beginPath();
+      for (const unit of shown) {
+        const share = Math.max(0, unit.hp / CONFIG.units[unit.type].hp);
+        if (share < 0.35 !== low) continue;
+        const { x, y, width } = box(unit);
+        ctx.rect(x, y, width * share, 5);
+      }
+      ctx.fillStyle = low ? PALETTE.alarm : PALETTE.cream;
+      ctx.fill();
+    }
+  }
+
+  /** A small wave beside your units that are held up by the tide, so waiting doesn't look like ignoring you. */
+  private drawWaiting(units: readonly ViewUnit[]): void {
+    const { ctx, camera } = this;
+    for (const unit of units) {
+      const x = camera.toScreenX(unit.x) + CONFIG.units[unit.type].radius * camera.zoom * 0.9;
+      const y = camera.toScreenY(unit.y) - CONFIG.units[unit.type].radius * camera.zoom * 0.9;
+      ctx.beginPath();
+      ctx.arc(x, y, 9, 0, Math.PI * 2);
+      ctx.fillStyle = PALETTE.water;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - 5, y);
+      ctx.quadraticCurveTo(x - 2.5, y - 5, x, y);
+      ctx.quadraticCurveTo(x + 2.5, y + 5, x + 5, y);
+      ctx.strokeStyle = PALETTE.foam;
+      ctx.stroke();
+    }
+  }
+
   /** Confirms an order landed. It closes in on the spot, so it still shows once your finger lifts. */
-  private drawMarker(controller: Controller, now: number): void {
+  private drawMarker(controller: Controller, units: readonly ViewUnit[], now: number): void {
     const { marker } = controller;
     if (!marker) return;
     const age = (now - marker.t) / CONFIG.render.markerMs;
-    if (age >= 1) {
+    const target = marker.targetId === null ? marker : units.find((unit) => unit.id === marker.targetId);
+    if (age >= 1 || !target) {
       controller.marker = null;
       return;
     }
     const { ctx, camera } = this;
     ctx.beginPath();
-    ctx.arc(camera.toScreenX(marker.x), camera.toScreenY(marker.y), 34 * (1 - age) + 5, 0, Math.PI * 2);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.stroke();
+    ctx.arc(camera.toScreenX(target.x), camera.toScreenY(target.y), 34 * (1 - age) + (marker.targetId === null ? 5 : 18), 0, Math.PI * 2);
+    this.outlined(7, 4, marker.targetId === null ? PALETTE.cream : PALETTE.alarm);
   }
 
   private drawBox(controller: Controller): void {
@@ -185,14 +191,11 @@ export class Renderer {
     const top = Math.min(box.startY, box.y);
     const width = Math.abs(box.x - box.startX);
     const height = Math.abs(box.y - box.startY);
-    ctx.fillStyle = 'rgba(251, 244, 230, 0.28)';
+    ctx.fillStyle = 'rgba(251, 244, 230, 0.25)';
     ctx.fillRect(left, top, width, height);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.strokeRect(left, top, width, height);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = PALETTE.cream;
-    ctx.strokeRect(left, top, width, height);
+    ctx.beginPath();
+    ctx.rect(left, top, width, height);
+    this.outlined(5, 2.5, PALETTE.cream);
 
     // The running count sits at the corner where the drag began, away from the finger.
     const x = Math.min(camera.width - 24, Math.max(24, box.startX));
@@ -213,27 +216,7 @@ export class Renderer {
     const { ctx } = this;
     ctx.beginPath();
     ctx.arc(x, y, 42, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
-    ctx.lineWidth = progress === 1 ? 9 : 7;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.stroke();
-    ctx.lineWidth = progress === 1 ? 5 : 3;
-    ctx.strokeStyle = PALETTE.cream;
-    ctx.stroke();
+    this.outlined(progress === 1 ? 9 : 7, progress === 1 ? 5 : 3, PALETTE.cream);
   }
-}
-
-/** Fixed decoration. It has its own seed so it can never disturb the simulation's random numbers. */
-function scatter(seed: number, count: number, smallest: number, largest: number): Mark[] {
-  const rng = createRng(seed);
-  const { width, height } = CONFIG.map;
-  return Array.from({ length: count }, () => {
-    const size = smallest + nextRandom(rng) * (largest - smallest);
-    return {
-      size,
-      x: size + nextRandom(rng) * (width - size * 2),
-      y: size + nextRandom(rng) * (height - size * 2),
-      tilt: (nextRandom(rng) - 0.5) * 0.7,
-    };
-  });
 }

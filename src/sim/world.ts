@@ -1,28 +1,63 @@
-import { CONFIG, UNIT_TYPES, type UnitType } from '../config';
-import { applyMove, moveUnits } from './movement';
-import { createRng, nextRandom, type Rng } from './rng';
+import { CONFIG, type UnitType } from '../config';
+import { applyAttack, decide, drown, fire, landShells, settleDamage, type Hurt } from './combat';
+import type { GameMap } from './map';
+import { applyMove, separate } from './movement';
+import { createRng, type Rng } from './rng';
+import { tideAt } from './tide';
 
-export interface MoveOrder {
-  kind: 'move';
+export interface Point {
   x: number;
   y: number;
+}
+
+export interface MoveOrder extends Point {
+  kind: 'move';
+  /** The tile the whole group is heading for. Sharing it means sharing one flow field. */
+  hub: number;
   /** Closest the unit has been so far, and for how many ticks it has failed to beat it. */
   best: number;
   stalled: number;
+  /** An idle unit going back to its post after a chase. Unlike a real order, it will break off to fight. */
+  returning: boolean;
 }
 
-export interface Unit {
+export interface AttackOrder {
+  kind: 'attack';
+  targetId: number;
+}
+
+export interface Unit extends Point {
   id: number;
   owner: number;
   type: UnitType;
-  x: number;
-  y: number;
   heading: number;
+  hp: number;
   /** Where the unit was last tick. The renderer blends between the two. */
   prevX: number;
   prevY: number;
   prevHeading: number;
-  order: MoveOrder | null;
+  order: MoveOrder | AttackOrder | null;
+  /** Where it was last told to be. Idle units defend this spot and come back to it. */
+  post: Point;
+  /** Who an idle unit has chosen to fight. */
+  targetId: number | null;
+  /** Ticks until the weapon is ready. */
+  reload: number;
+  /** Ticks since it last moved under its own power. */
+  still: number;
+  /** Held up at the water's edge, or cut off. It carries on when the way opens. */
+  waiting: boolean;
+}
+
+export interface Shell {
+  owner: number;
+  attackerId: number;
+  from: Point;
+  to: Point;
+  firedAt: number;
+  landsAt: number;
+  damage: number;
+  blast: number;
 }
 
 /** Plain data only, so a save is just JSON. */
@@ -30,14 +65,25 @@ export interface World {
   tick: number;
   rng: Rng;
   nextId: number;
+  map: GameMap;
   units: Unit[];
+  shells: Shell[];
 }
 
 /** The only way anyone, player or AI, can affect the world. */
-export type Command = { kind: 'move'; player: number; unitIds: number[]; x: number; y: number };
+export type Command =
+  | { kind: 'move'; player: number; unitIds: number[]; x: number; y: number }
+  | { kind: 'attack'; player: number; unitIds: number[]; targetId: number };
 
-export function createWorld(seed: number): World {
-  return { tick: 0, rng: createRng(seed), nextId: 1, units: [] };
+/** What just happened, for drawing and (later) sound. The simulation never reads these back. */
+export type SimEvent =
+  | { kind: 'shot'; owner: number; type: UnitType; from: Point; to: Point }
+  | { kind: 'lob'; owner: number; from: Point }
+  | { kind: 'blast'; at: Point; radius: number }
+  | { kind: 'lost'; owner: number; type: UnitType; at: Point; drowned: boolean };
+
+export function createWorld(seed: number, map: GameMap): World {
+  return { tick: 0, rng: createRng(seed), nextId: 1, map, units: [], shells: [] };
 }
 
 export function spawnUnit(world: World, owner: number, type: UnitType, x: number, y: number, heading = 0): Unit {
@@ -48,46 +94,41 @@ export function spawnUnit(world: World, owner: number, type: UnitType, x: number
     x,
     y,
     heading,
+    hp: CONFIG.units[type].hp,
     prevX: x,
     prevY: y,
     prevHeading: heading,
     order: null,
+    post: { x, y },
+    targetId: null,
+    reload: 0,
+    still: 0,
+    waiting: false,
   };
   world.units.push(unit);
   return unit;
 }
 
-export function step(world: World, commands: readonly Command[] = []): void {
+export function step(world: World, commands: readonly Command[] = []): SimEvent[] {
+  const events: SimEvent[] = [];
+  const hurts: Hurt[] = [];
+  const flooded = tideAt(world.tick).phase === 'flood';
+
   for (const unit of world.units) {
     unit.prevX = unit.x;
     unit.prevY = unit.y;
     unit.prevHeading = unit.heading;
   }
-  for (const command of commands) applyMove(world, command);
-  moveUnits(world);
-  world.tick++;
-}
-
-/** Milestone 1 set-up: a loose crew in the middle of an empty map, equal numbers of each type. */
-export function createTrialWorld(seed: number, count: number): World {
-  const world = createWorld(seed);
-  const { width, height } = CONFIG.map;
-  const columns = Math.ceil(Math.sqrt(count * 2));
-  const rows = Math.ceil(count / columns);
-  const spacing = 1.9;
-  for (let i = 0; i < count; i++) {
-    const column = i % columns;
-    const row = Math.floor(i / columns);
-    const jitterX = (nextRandom(world.rng) - 0.5) * 0.5;
-    const jitterY = (nextRandom(world.rng) - 0.5) * 0.5;
-    spawnUnit(
-      world,
-      0,
-      UNIT_TYPES[(i + row) % UNIT_TYPES.length]!,
-      width / 2 + (column - (columns - 1) / 2) * spacing + jitterX,
-      height / 2 + (row - (rows - 1) / 2) * spacing + jitterY,
-      nextRandom(world.rng) * Math.PI * 2 - Math.PI,
-    );
+  for (const command of commands) {
+    if (command.kind === 'move') applyMove(world, command, flooded);
+    else applyAttack(world, command);
   }
-  return world;
+  decide(world, flooded);
+  separate(world, flooded);
+  fire(world, hurts, events);
+  landShells(world, hurts, events);
+  drown(world, flooded, hurts);
+  settleDamage(world, hurts, events);
+  world.tick++;
+  return events;
 }

@@ -13,11 +13,24 @@
 
     <div class="hud">
       <div class="left">
-        <button id="crew" type="button">Try 60 units</button>
+        <button id="restart" type="button">Restart</button>
+        <button id="size" type="button">60 units</button>
         <span id="fps" class="readout">– fps</span>
       </div>
-      <button id="clear" type="button" aria-label="Clear selection" hidden></button>
-      <button id="full" type="button" hidden>Full screen</button>
+      <div class="middle">
+        <span id="tide" class="tide" role="status"></span>
+        <span id="wave" class="readout"></span>
+      </div>
+      <div class="right">
+        <button id="clear" type="button" aria-label="Clear selection" hidden></button>
+        <button id="full" type="button" hidden>Full screen</button>
+      </div>
+    </div>
+
+    <div id="result" class="result" hidden>
+      <h1 id="verdict"></h1>
+      <p id="tally"></p>
+      <button id="again" type="button">Play again</button>
     </div>
 
     <div class="turn">

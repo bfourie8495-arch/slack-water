@@ -30,6 +30,20 @@ export class Camera {
     return (screenY - this.height / 2) / this.zoom + this.y;
   }
 
+  /** Is any part of a circle on the map visible? */
+  sees(worldX: number, worldY: number, radius: number): boolean {
+    const x = this.toScreenX(worldX);
+    const y = this.toScreenY(worldY);
+    const reach = radius * this.zoom;
+    return x > -reach && y > -reach && x < this.width + reach && y < this.height + reach;
+  }
+
+  centreOn(worldX: number, worldY: number): void {
+    this.x = worldX;
+    this.y = worldY;
+    this.keepOnMap();
+  }
+
   /** Move the map with the finger. */
   pan(dxPx: number, dyPx: number): void {
     this.x -= dxPx / this.zoom;
