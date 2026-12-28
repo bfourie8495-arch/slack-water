@@ -1,4 +1,4 @@
-import { sparringOrders } from './ai/sparring';
+import { createRival, rivalOrders } from './ai/rival';
 import { BuildBar, explain, NAMES, pressable, type Item } from './bar';
 import { CONFIG } from './config';
 import { Controller, type View, type ViewUnit } from './input/controller';
@@ -28,13 +28,20 @@ const crowdButton = byId<HTMLButtonElement>('crowd');
 const menuPanel = byId('menu-panel');
 const resultPanel = byId('result');
 
+const debug = new URLSearchParams(location.search).has('debug');
+
 /** The bare seabed, for drawing. The world has its own copy with the wrecks and buildings stamped on it. */
 const map = basinMap();
 let crowd = false;
 let round = 0;
-let world = createMatch(CONFIG.sim.seed);
+/** A different match every time. Automated checks need the same ones again. */
+const newSeed = () => (debug ? CONFIG.sim.seed + round : Math.floor(Math.random() * 2 ** 31));
+let world = createMatch(newSeed());
+let rival = createRival(RIVAL, newSeed());
 let outcome: ReturnType<typeof winner> = null;
 let losses = [0, 0];
+/** Orders each side has given. */
+let given = [0, 0];
 let commands: Command[] = [];
 let view: View = { units: [], buildings: [], wrecks: [] };
 let note = { text: '', until: 0 };
@@ -70,8 +77,9 @@ const gestures = new Gestures((intent) => controller.handle(intent));
 
 /** One simulation tick, with the rival giving orders through the same door as the player. */
 function tick(): void {
-  const orders = world.tick % TICKS === 0 ? sparringOrders(world, RIVAL) : [];
-  const events = step(world, [...commands, ...orders]);
+  const orders = [...commands, ...rivalOrders(rival, world)];
+  for (const { player } of orders) given[player]!++;
+  const events = step(world, orders);
   commands = [];
   effects.add(events.filter((event) => event.kind !== 'banked' || event.owner === PLAYER), performance.now());
   for (const event of events) report(event);
@@ -113,15 +121,20 @@ function report(event: SimEvent): void {
         ({ owner, order }) => owner === PLAYER && order?.kind === 'gather' && order.wreckId === event.wreckId,
       );
       if (working) say('A wreck has run out. Haulers are moving on');
+      return;
     }
+    case 'washedUp':
+      say(`The tide has washed up ${event.amount} scrap on the middle island`);
   }
 }
 
 function restart(): void {
   round++;
-  world = crowd ? createCrowd(CONFIG.sim.seed) : createMatch(CONFIG.sim.seed + round);
+  world = crowd ? createCrowd(newSeed()) : createMatch(newSeed());
+  rival = createRival(RIVAL, newSeed());
   outcome = null;
   losses = [0, 0];
+  given = [0, 0];
   commands = [];
   alarm.until = -Infinity;
   effects.clear();
@@ -136,6 +149,7 @@ function restart(): void {
 function showResult(): void {
   byId('verdict').textContent = outcome === PLAYER ? 'You won' : outcome === RIVAL ? 'You lost' : 'Nobody left';
   byId('tally').textContent = `${clockFace(world.tick / TICKS)} played. You lost ${losses[PLAYER]} units, they lost ${losses[RIVAL]}`;
+  byId('orders').textContent = `You gave ${given[PLAYER]} orders, they gave ${given[RIVAL]}`;
   controller.cancelPlan();
   resultPanel.hidden = false;
 }
@@ -356,7 +370,7 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated browser checks. Only there when the address ends in ?debug.
-if (new URLSearchParams(location.search).has('debug')) {
+if (debug) {
   const skip = (seconds: number) => {
     for (let i = 0; i < seconds * TICKS; i++) tick();
   };

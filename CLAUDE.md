@@ -7,6 +7,7 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
   code with simple, bold shapes. Sound is generated with Web Audio.
 - TypeScript, Vite, Canvas 2D, Vitest. Ask before adding any other dependency.
 - `src/sim/` never touches the browser. Player and AI both act only through `Command`.
+- `src/ai/` knows a match only through `survey()`, which hides what the player couldn't see. Don't pass it the real world.
 - All stats and timings go in `src/config.ts`.
 - A building or wreck changes the world by making a new map (`stamp`), never by editing one: route tables are kept
   per map, so an edited map would leave stale routes.
@@ -31,8 +32,8 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 ## Milestones
 1. Controls only: 20 units, empty map. **Done.** 120fps on the target phone.
 2. Combat between two groups, plus the tide. **Done.** "Looking great".
-3. Economy, buildings and production. **Built, awaiting phone feedback.** The question that matters: can they run a
-   base and a fight at the same time with two thumbs?
-4. AI that gathers, builds, attacks and reacts to the tide, under the same rules as the player. Replaces
-   `src/ai/sparring.ts`, which is a fixed routine.
+3. Economy, buildings and production. **Done.** "Looks really good", won twice in about 13 minutes.
+4. AI that gathers, builds, attacks and reacts to the tide, under the same rules as the player. **Built, awaiting phone
+   feedback.** The question that matters: is it a fair contest? Still unanswered from milestone 3: can they run a base
+   and a fight at the same time with two thumbs?
 5. Balance, sound, save and resume, then installable offline use.

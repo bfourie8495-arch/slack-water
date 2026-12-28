@@ -224,7 +224,7 @@ describe('wrecks and buildings', () => {
     tapGround(26, 24, 500);
     tapGround(39, 23, 1000);
     expect(said).toEqual([
-      '1,200 scrap left, 8 a load. Safe in a flood',
+      `${CONFIG.wrecks.home.scrap.toLocaleString('en-GB')} scrap left, 8 a load. Safe in a flood`,
       'Base: makes Haulers, takes in scrap and shoots raiders',
       'Enemy Workshop',
     ]);

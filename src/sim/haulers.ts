@@ -21,7 +21,7 @@ const standable = (map: GameMap, place: Footprint) =>
   berths(place, radius).filter(({ x, y }) => tileCost(map.tiles[tileIndex(map, x, y)]!, 'ground', false) === 1);
 
 /** The easiest place round a wreck to reach from the Base, and how far it is. */
-function wayTo(world: World, wreck: Wreck, base: Building, flooded: boolean): { tile: number; cost: number } {
+export function wayTo(world: World, wreck: Wreck, base: Building, flooded: boolean): { tile: number; cost: number } {
   const { cost } = flowField(world.map, 'ground', flooded, goalTile(world.map, base));
   let best = { tile: -1, cost: Infinity };
   for (const { x, y } of standable(world.map, wreck)) {
@@ -64,7 +64,7 @@ export function applyGather(world: World, command: Command & { kind: 'gather' })
   }
 }
 
-/** Put a Hauler to work on the nearest wreck with anything left. With none, it stands idle. */
+/** Put a Hauler to work on the nearest wreck with anything left. With none, it waits at home for the tide to bring more. */
 export function findWork(world: World, unit: Unit): void {
   unit.order = null;
   const base = baseOf(world, unit.owner);
@@ -77,16 +77,29 @@ export function findWork(world: World, unit: Unit): void {
     best = wreck;
     bestCost = cost;
   }
-  if (best) unit.order = newRound(unit, best.id, wiseToGo(world, best, base) ? 'out' : 'shelter');
+  const next = best ?? world.wrecks.find(({ kind }) => CONFIG.wrecks[kind].washUp > 0);
+  if (next) unit.order = newRound(unit, next.id, best && wiseToGo(world, best, base) ? 'out' : 'shelter');
 }
 
 const wiseToGo = (world: World, wreck: Wreck, base: Building) =>
   tideAt(world.tick).phase === 'dry' || !cutOff(world, wreck, base);
 
+/** Each flood leaves fresh scrap in the middle, so there's always something to fight over and no match can run dry. */
+function washUp(world: World, events: SimEvent[]): void {
+  for (const wreck of world.wrecks) {
+    const kind = CONFIG.wrecks[wreck.kind];
+    const amount = Math.min(kind.washUp, kind.scrap - wreck.scrap);
+    if (amount <= 0) continue;
+    wreck.scrap += amount;
+    events.push({ kind: 'washedUp', wreckId: wreck.id, amount });
+  }
+}
+
 /** When the warning sounds, Haulers the sea would cut off head home. When it drains, they go back out. */
-export function mindTheTide(world: World): void {
+export function mindTheTide(world: World, events: SimEvent[]): void {
   const now = tideAt(world.tick).phase;
   if (now === tideAt(world.tick - 1).phase || now === 'flood') return;
+  if (now === 'dry') washUp(world, events);
   for (const unit of world.units) {
     const { order } = unit;
     if (order?.kind !== 'gather') continue;

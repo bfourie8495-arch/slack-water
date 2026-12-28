@@ -16,7 +16,7 @@ export function step(world: World, commands: readonly Command[] = []): SimEvent[
     unit.prevY = unit.y;
     unit.prevHeading = unit.heading;
   }
-  mindTheTide(world);
+  mindTheTide(world, events);
   for (const command of commands) obey(world, command, flooded);
   decide(world, flooded, events);
   separate(world, flooded);

@@ -1,24 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { sparringOrders } from '../src/ai/sparring';
+import { createRival, rivalOrders, type Rival } from '../src/ai/rival';
 import { CONFIG } from '../src/config';
 import { power } from '../src/sim/buildings';
 import { baseOf } from '../src/sim/haulers';
 import { HIGH, terrainAt } from '../src/sim/map';
 import { createCrowd, createMatch, winner } from '../src/sim/match';
 import { step } from '../src/sim/step';
-import { tideAt } from '../src/sim/tide';
 import { type SimEvent, type World } from '../src/sim/world';
 import { run } from './helpers';
 
 const TICKS = CONFIG.sim.ticksPerSecond;
 
-function play(seed: number, seconds: number, players: readonly number[] = [0, 1]): { world: World; events: SimEvent[] } {
-  const world = createMatch(seed);
+interface Match {
+  world: World;
+  rivals: Rival[];
+}
+/** The rival playing for one side or both. */
+const deal = (seed: number, players: readonly number[] = [0, 1]): Match => ({
+  world: createMatch(seed),
+  rivals: players.map((player) => createRival(player, seed * 100 + player)),
+});
+
+function play({ world, rivals }: Match, seconds: number): SimEvent[] {
   const events: SimEvent[] = [];
   for (let t = 0; t < seconds * TICKS && winner(world) === null; t++) {
-    events.push(...step(world, t % TICKS === 0 ? players.flatMap((player) => sparringOrders(world, player)) : []));
+    events.push(...step(world, rivals.flatMap((rival) => rivalOrders(rival, world))));
   }
-  return { world, events };
+  return events;
 }
 
 describe('the set-up', () => {
@@ -65,62 +73,43 @@ describe('winning', () => {
   });
 });
 
-describe('the stand-in opponent', () => {
-  it('builds an economy and an army within the same rules as you', () => {
-    const { world, events } = play(2, 200);
-    for (const player of [0, 1]) {
-      const own = world.buildings.filter(({ owner }) => owner === player).map(({ type }) => type);
-      expect(own).toContain('workshop');
-      expect(own).toContain('generator');
-      expect(world.scrap[player]).toBeGreaterThanOrEqual(0);
-      const { running, ordered, limit } = power(world, player);
-      expect(running + ordered).toBeLessThanOrEqual(limit);
-    }
-    expect(events.filter((event) => event.kind === 'banked').length).toBeGreaterThan(100);
+describe('a whole match', () => {
+  it('has both sides hauling, building and fighting', () => {
+    const match = deal(2);
+    const events = play(match, 330);
+    const count = (kind: SimEvent['kind']) => events.filter((event) => event.kind === kind).length;
+    expect(count('banked')).toBeGreaterThan(100);
+    expect(count('built')).toBeGreaterThanOrEqual(6);
+    expect(count('lost')).toBeGreaterThan(5);
   });
 
-  it('can only give orders, like you: it never changes anything itself', () => {
-    const { world } = play(1, 100);
-    for (let t = 0; t < 60; t++) {
-      const before = JSON.stringify(world);
-      const orders = sparringOrders(world, 1);
-      expect(JSON.stringify(world)).toBe(before);
-      expect(orders.every(({ player }) => player === 1)).toBe(true);
-      step(world, orders);
-      run(world, 1);
-    }
+  it.each([1, 2, 3])('is lost by someone who does nothing, but not before they’ve had time to learn (%i)', (seed) => {
+    const match = deal(seed, [1]);
+    play(match, 15 * 60);
+    expect(winner(match.world)).toBe(1);
+    expect(match.world.tick / TICKS).toBeGreaterThan(CONFIG.rival.firstAttackSeconds);
   });
 
-  it.each([1, 2, 3])('keeps its slow units out of the second flood, when its attack is under way (%i)', (seed) => {
-    const { firstFloodSeconds, cycleSeconds } = CONFIG.tide;
-    const { world, events } = play(seed, firstFloodSeconds + cycleSeconds + 10);
-    expect(tideAt(world.tick).phase).toBe('flood');
-    expect(events.filter((event) => event.kind === 'lost' && event.drowned)).toEqual([]);
-    for (const unit of world.units) if (unit.type !== 'skimmer') expect(terrainAt(world.map, unit.x, unit.y)).toBe(HIGH);
-  });
-
-  it.each([1, 2, 3])('beats someone who does nothing (%i)', (seed) => {
-    const { world } = play(seed, 15 * 60, [1]);
-    expect(winner(world)).toBe(1);
-  });
-
-  it.each([1, 2])('finishes a match against itself (%i)', (seed) => {
-    const { world } = play(seed, 25 * 60);
-    expect(winner(world)).not.toBeNull();
+  it.each([1, 2])('comes to an end when the rival plays itself (%i)', (seed) => {
+    const match = deal(seed);
+    play(match, 30 * 60);
+    expect(winner(match.world)).not.toBeNull();
   });
 });
 
 describe('saving', () => {
   it('replays identically from the same seed', () => {
-    expect(JSON.stringify(play(3, 150).world)).toBe(JSON.stringify(play(3, 150).world));
+    const [one, two] = [deal(3), deal(3)];
+    for (const match of [one, two]) play(match, 200);
+    expect(JSON.stringify(two)).toBe(JSON.stringify(one));
   });
 
-  it.each([30, 95, 170])('carries on identically after saving and loading at %i seconds', (seconds) => {
-    const { world } = play(3, seconds);
-    const loaded = JSON.parse(JSON.stringify(world)) as World;
-    for (const each of [world, loaded]) {
-      for (let t = 0; t < 30 * TICKS; t++) step(each, t % TICKS === 0 ? [0, 1].flatMap((player) => sparringOrders(each, player)) : []);
-    }
-    expect(JSON.stringify(loaded)).toBe(JSON.stringify(world));
+  // Going up, in the first flood, and with an attack on its way.
+  it.each([30, 95, 330])('carries on identically after saving and loading at %i seconds', (seconds) => {
+    const match = deal(3);
+    play(match, seconds);
+    const loaded = JSON.parse(JSON.stringify(match)) as Match;
+    for (const each of [match, loaded]) play(each, 30);
+    expect(JSON.stringify(loaded)).toBe(JSON.stringify(match));
   });
 });

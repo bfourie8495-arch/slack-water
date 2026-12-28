@@ -159,7 +159,7 @@ Why: it was in LATER.md, but this milestone asks whether you can run a base and 
 judged fairly if you can't tell your base is under attack.
 
 **The opponent is still a stand-in with a fixed routine.** Same rules, same prices, orders only (there's a test).
-What holds it back is in `CONFIG.sparring`: one purchase every 6 seconds, 6 Haulers, no attack before 3:30.
+Replaced in milestone 4.
 
 **What the simulations say.** Two stand-ins: 21 wins to 19, median 8.1 minutes, longest 19.
 Against rough imitations of a person, 8 matches each: someone who does nothing loses at 4:30, a slow player wins 5,
@@ -170,4 +170,53 @@ inner loop, not on the search itself. With 60 units fighting on a machine slowed
 of a 16.7 ms frame, 7.7 at worst.
 
 **Known gap:** if every wreck is empty and neither side can break a Base, nobody can win. It hasn't happened in 40
-simulated matches. To settle in milestone 5.
+simulated matches. Settled in milestone 4, once a better opponent made it happen.
+
+**Phone result:** "it looks really good and I won twice but in 13 ish minutes everything seems to work as expected".
+Whether two thumbs can run a base and a fight at once, and what they did with their Haulers at the warning, went
+unanswered.
+
+## Milestone 4: the opponent
+
+**It has the player's limits, not just the player's prices.** It only gives orders. `survey()` hands it a copy of the
+match with the player's scrap, queues and orders blanked out. It gives one order, then needs about 3.5 seconds.
+Why: a computer that reads your mind or gives fifty orders a second would be following the rules and still be unfair.
+Rejected: extra income, or a peek at what you're building, to make it harder.
+
+**One plan at a time: attack, raid or pull back. Everyone else guards.** At most one attack for each tide, in waves that
+grow. How patient it is changes each match.
+Why: being harassed in three places at once is tiring on a phone, not hard. Rejected: a fixed timetable, which you'd
+learn in two matches.
+
+**It uses the tide.** Haulers move to a dry wreck before the water comes, slow units get off low ground, and Skimmers
+raid across the flood.
+
+**It judges a fight by damage, health and range.** Rejected: a table of what beats what. Measured, half of it was wrong.
+
+**Its guards stop chasing a raider who leaves.** Before, one Skimmer could lead the whole army 32 tiles into your guns.
+
+**A raid goes home after a couple of Haulers.** Before, one raid took nine, which ended the match without a battle.
+In simulation 77 raids of 85 take two or fewer.
+
+**How many Haulers it runs is what sets the difficulty.** It runs 5 to 6.5.
+Rejected: slower orders, which changed nothing, and making it reckless, which made it deadlier.
+
+**Smaller wrecks:** home 1000 (was 1200), causeway 1200 (1600), basin 2000 (2600), island 3000 (4000).
+Why: the phone matches ran 13 minutes against a target of 10.
+
+**Each flood washes up to 1,800 scrap onto the middle island,** never more than it began with. Haulers with nothing left
+to gather wait at home and go out for it.
+Why: 9 simulated matches in 96 never finished, because the seabed was empty and neither side could afford an army.
+At 600 a flood 4 in 80 still didn't, at 1,200 1 in 48, and at 1,800 none. It also gives late matches a place to fight.
+
+**What the simulations say.** 196 matches on the final version, all finished. A script that plays roughly like the
+player won 15 of 32, and 21 of 32 on the version just before, at about 12 minutes. One that does nothing lost all 20,
+a beginner won 3 of 20, and a strong one won 17 of 20. Scripts aren't people: phone results count for more.
+
+**Speed.** With 60 units on a machine slowed 4x, a frame costs the same as in milestone 3. One decision takes 0.08 ms.
+
+**For milestone 5:**
+- Matches still run about 12 minutes, not 10.
+- Skimmers lose every straight fight, so they're only good for raids.
+- The player's side banks about 94 less scrap by 6:00 (3%), all of it from the second flood on. It stays with the side
+  when the two opponents swap dice, so it's in the rules or the map. It doesn't show in results: 42 wins to 39.

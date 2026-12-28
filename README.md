@@ -3,7 +3,7 @@
 A real-time strategy game for a phone's browser. The sea has drained away, and rival crews fight over
 the wrecks until the tide comes back. Single player, landscape, no accounts.
 
-**Status:** milestone 3 of 5: economy, buildings and production. The opponent is a stand-in until milestone 4.
+**Status:** milestone 4 of 5: an opponent that gathers, builds, raids, attacks and uses the tide.
 
 ## Run it
 
@@ -20,7 +20,7 @@ Every push to `main` runs the tests and publishes to GitHub Pages.
 | --- | --- |
 | `src/config.ts` | Every stat and timing. Start here to tune anything. |
 | `src/sim/` | The rules. No screen, no input: `tsconfig.sim.json` fails the build if it touches the browser. |
-| `src/ai/` | The opponent. It sees the world and gives orders, like the player. |
+| `src/ai/` | The opponent. It knows only what you could see, and gives orders like you do. |
 | `src/input/` | Finger events to intents (`gestures.ts`), intents to selections and orders (`controller.ts`). |
 | `src/render/` | Reads the world and draws it. Never changes it. |
 | `src/bar.ts` | The buttons for buying things. |

@@ -83,6 +83,36 @@ describe('hauling', () => {
     expect(world.scrap[0]).toBe(23);
   });
 
+  it('waits at home when every wreck is empty, and goes out for what the next flood washes up', () => {
+    const { world, base, wreck } = yard();
+    const island = addWreck(world, { kind: 'island', left: 24, top: 24, ...size('island') });
+    wreck.scrap = 5;
+    island.scrap = 0;
+    const crew = [18, 20].map((y) => spawnUnit(world, 0, 'hauler', 16, y));
+    setClock(world, FLOOD - 30);
+    step(world, [gather(crew, wreck)]);
+    run(world, 30 + LENGTH - 2);
+    expect(world.scrap[0]).toBe(5);
+    expect(crew.every((hauler) => gapTo(base, hauler) < 2)).toBe(true);
+    const events = run(world, 4);
+    expect(events).toContainEqual({ kind: 'washedUp', wreckId: island.id, amount: CONFIG.wrecks.island.washUp });
+    run(world, 25);
+    expect(world.scrap[0]).toBeGreaterThan(5);
+  });
+
+  it('never washes up more than a wreck began with, and only on the island', () => {
+    const { world, wreck } = yard();
+    const island = addWreck(world, { kind: 'island', left: 24, top: 24, ...size('island') });
+    wreck.scrap = 100;
+    island.scrap = CONFIG.wrecks.island.scrap - 40;
+    setClock(world, FLOOD + LENGTH - 1);
+    const amounts = run(world, 2).flatMap((event) => (event.kind === 'washedUp' ? [event.amount] : []));
+    expect(amounts).toEqual([40]);
+    expect([wreck.scrap, island.scrap]).toEqual([100, CONFIG.wrecks.island.scrap]);
+    setClock(world, FLOOD + LENGTH + 180 - 1);
+    expect(run(world, 2).some(({ kind }) => kind === 'washedUp')).toBe(false);
+  });
+
   it('isn’t held up by its own army parked in the way', () => {
     const takings = (parked: boolean) => {
       const { world, wreck } = yard();
@@ -140,12 +170,12 @@ describe('hauling and the tide', () => {
     expect(wreck.scrap).toBeLessThan(CONFIG.wrecks[kind].scrap);
     run(world, WARNING);
     expect(stages(world)).toEqual(new Set(['shelter']));
-    const left = wreck.scrap;
     run(world, LENGTH - 1);
     for (const unit of world.units) expect([unit.hp, unit.cargo]).toEqual([CONFIG.units.hauler.hp, 0]);
     expect(world.units).toHaveLength(CONFIG.match.crew.hauler);
-    run(world, 25);
-    expect(wreck.scrap).toBeLessThan(left);
+    const banked = world.scrap[0]!;
+    run(world, 40);
+    expect(world.scrap[0]).toBeGreaterThan(banked);
   });
 
   it.each([1, 6, 9, 13])('a crew bound for the island %i s before the warning turns round the moment it sounds', (lead) => {

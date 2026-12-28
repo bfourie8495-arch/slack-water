@@ -128,6 +128,7 @@ export type SimEvent =
   | { kind: 'lost'; owner: number; type: UnitType; at: Point; drowned: boolean }
   | { kind: 'banked'; owner: number; amount: number; at: Point }
   | { kind: 'emptied'; wreckId: number }
+  | { kind: 'washedUp'; wreckId: number; amount: number }
   | { kind: 'built'; owner: number; type: BuildingType; at: Point }
   | { kind: 'struck'; owner: number; type: BuildingType; at: Point }
   | { kind: 'razed'; owner: number; type: BuildingType; at: Point; size: number };

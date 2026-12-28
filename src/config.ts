@@ -101,12 +101,14 @@ export const CONFIG = {
    * `load` is what one Hauler carries home. The trips get longer too, so what matters is scrap per Hauler per
    * minute, floods included: home 63, causeway 74, basin 88 and island 85. While it's dry the last two pay about
    * 120. Leaving safety has to be worth it (there's a test).
+   * `washUp` is what each flood leaves behind there, up to what it started with. Without it both sides could run
+   * out of scrap with neither able to win.
    */
   wrecks: {
-    home: { width: 3, height: 2, scrap: 1200, load: 8 },
-    causeway: { width: 3, height: 2, scrap: 1600, load: 20 },
-    basin: { width: 4, height: 2, scrap: 2600, load: 30 },
-    island: { width: 4, height: 2, scrap: 4000, load: 44 },
+    home: { width: 3, height: 2, scrap: 1000, load: 8, washUp: 0 },
+    causeway: { width: 3, height: 2, scrap: 1200, load: 20, washUp: 0 },
+    basin: { width: 4, height: 2, scrap: 2000, load: 30, washUp: 0 },
+    island: { width: 4, height: 2, scrap: 3000, load: 44, washUp: 1800 },
   },
 
   economy: {
@@ -203,15 +205,61 @@ export const CONFIG = {
     alarmMs: 6000,
   },
 
-  /** The stand-in opponent. It has your rules and your prices, and only these hold it back. */
-  sparring: {
-    /** It decides on one purchase this often. */
-    thinkSeconds: 6,
-    haulers: 6,
+  /** The opponent. It has your rules and your prices, and only what's here holds it back. */
+  rival: {
+    /** It gives one order, then needs this long. Telling a whole group one thing is one order, the same as for you. */
+    secondsPerOrder: 3.5,
+    /** With nothing to do, it looks again this often. */
+    lookSeconds: 1,
     /** No attack before this. It falls between the first two floods, once you've had time to build something. */
-    firstAttackSeconds: 210,
-    /** It sets off with this many fighters, and one more for every minute played. */
-    attackGroup: 4,
+    firstAttackSeconds: 315,
+    /** The most fighters it sends at once: this many at first, then more for every minute after that. */
+    wave: { first: 7, perMinute: 1.5 },
+    /** How many Haulers it wants. */
+    haulers: { eager: 5, patient: 6.5 },
+    /** It adds a Generator when there's room for only this many more units... */
+    powerSpare: 3,
+    /** ...and a second Workshop once it has this much scrap lying idle. */
+    scrapSpare: 350,
+    /** What its army is made of, by head. */
+    army: { bulwark: 4, lobber: 3, skimmer: 3 },
+    /** How strong it wants to be before attacking, as a share of your army and your Base's gun together. */
+    nerve: { eager: 0.3, patient: 0.45, atWorst: 0.7 },
+    /** It pulls back once it's weaker than this share of what it's facing. */
+    giveUp: 0.45,
+    /** It starts nothing while this share of its own strength is over on its side of the map. */
+    stayHome: 0.3,
+    /** Guards stand their ground in the open with at least this share of what's coming. */
+    holdOdds: 1.1,
+    /** Its slow units go and stand in front of its Haulers at this many times the strength of your whole army. */
+    frontOdds: { go: 1.2, stay: 0.8 },
+    /** Skimmers needed for a raid, and how much stronger than the Haulers' guards they must be. */
+    raidParty: 3,
+    raidOdds: 1.3,
+    /** A raid goes home after this many Haulers: a sting, not a knockout. */
+    raidToll: 2,
+    /** Time between raids, so it isn't one long nuisance. */
+    raidRestSeconds: 60,
+    /** Slow units go forward at least this many at a time. */
+    marchTogether: 3,
+    /** Anyone this close to its buildings, or to a wreck it's working, is trouble. */
+    guardRange: 9,
+    /** Fighters of its own this close to a place can get there in time to look after it. */
+    coverRange: 14,
+    /** How many times a raider's strength it sends to deal with it. The rest stay at home. */
+    overkill: 2.5,
+    /** Guards this far from their post are sent back to it. */
+    postRange: 5,
+    /** Its doorstep post is this many tiles in from the edge of the high ground. */
+    stepsBack: 3,
+    /** Slow units don't set out across low ground unless they'll be over this many seconds before the water. */
+    tideMargin: 4,
+    /** It won't send Haulers across low ground with less than this to go before the warning. */
+    lastTripSeconds: 20,
+    /** After trouble at a wreck or on the road to it, it leaves that wreck alone for this long. */
+    shunSeconds: 20,
+    /** Another wreck has to pay this many times as much before the crew moves. */
+    worthMoving: 1.15,
   },
 
   match: {

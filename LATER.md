@@ -12,3 +12,5 @@ Ideas that are not in v1. Nothing here gets built without a decision to add it.
 - **Salvage:** destroyed units leave a little scrap behind.
 - **Edge scrolling while box-selecting,** for groups wider than the screen.
 - **Group speed:** a mixed group travels at the pace of its slowest unit.
+- **Difficulty levels.** How many Haulers the opponent runs is the setting that matters.
+- **A warning when an army is on its way,** not only once something is hit.
