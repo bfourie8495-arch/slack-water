@@ -4,6 +4,8 @@
   --trench: #2d3f45;
   --water: #1f6f7c;
   --alarm: #ffb42e;
+  --crew: #e0452b;
+  --spent: #cbbfae;
 }
 
 * {
@@ -26,7 +28,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-canvas {
+#game {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -34,7 +36,7 @@ canvas {
   touch-action: none;
 }
 
-/* Everything sits along the top edge: in landscape your thumbs hold the bottom corners. */
+/* Readouts along the top, things to buy at the bottom middle: in landscape your thumbs hold the bottom corners. */
 .hud {
   position: absolute;
   top: max(8px, env(safe-area-inset-top));
@@ -59,14 +61,26 @@ canvas {
 }
 
 .middle {
+  position: relative;
+  padding: 0 8px;
+}
+
+/* Hangs below the clock without taking up width, so a long message can't push the counters about. */
+.below {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
   display: grid;
   justify-items: center;
   gap: 5px;
-  padding: 0 8px;
+  width: max-content;
+  max-width: 60vw;
+  transform: translateX(-50%);
 }
 
 /* The tide is the most important thing on screen, so it is the one thing that changes colour. */
 .tide {
+  display: block;
   padding: 13px 16px;
   border: 2.5px solid var(--ink);
   border-radius: 999px;
@@ -113,6 +127,122 @@ button:focus-visible {
   display: none !important;
 }
 
+.yes {
+  background: var(--crew);
+  color: #fff;
+}
+
+#menu {
+  display: grid;
+  place-content: center;
+  width: 44px;
+  padding: 0;
+}
+
+.alarm {
+  background: var(--crew);
+  color: #fff;
+}
+
+.risk {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--alarm);
+}
+
+.stock {
+  padding: 13px 11px;
+  border-radius: 10px;
+  background: rgba(31, 36, 48, 0.86);
+  color: var(--cream);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock b {
+  margin-left: 3px;
+  font-size: 17px;
+}
+
+.stock .full {
+  color: var(--alarm);
+}
+
+.note {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--cream);
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.bar {
+  position: absolute;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  transform: translateX(-50%);
+  touch-action: none;
+}
+
+.item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  width: 62px;
+  height: 64px;
+  padding: 0;
+  /* Fills from the bottom as the first one in line is made. */
+  background: linear-gradient(to top, var(--alarm) var(--done, 0%), var(--cream) var(--done, 0%));
+  touch-action: none;
+}
+
+.item.first-building {
+  margin-left: 9px;
+}
+
+.item.blocked {
+  background: linear-gradient(to top, var(--alarm) var(--done, 0%), var(--spent) var(--done, 0%));
+}
+
+.item.blocked canvas {
+  opacity: 0.45;
+}
+
+.item.down {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.item .name {
+  font-size: 10.5px;
+}
+
+.item .cost {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.item .count:not(:empty) {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-content: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 13px;
+}
+
 .readout {
   padding: 6px 8px;
   border-radius: 6px;
@@ -122,27 +252,44 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.result {
+.panel {
   position: absolute;
   top: 50%;
   left: 50%;
   display: grid;
   justify-items: center;
   gap: 14px;
-  padding: 24px 40px;
+  max-height: calc(100% - 12px);
+  padding: 18px 32px;
+  overflow: auto;
   border: 3px solid var(--ink);
   border-radius: 14px;
   background: var(--cream);
   transform: translate(-50%, -50%);
 }
 
-.result h1,
-.result p {
+.panel h1,
+.panel p {
   margin: 0;
 }
 
-.result h1 {
-  font-size: 34px;
+.panel h1 {
+  font-size: 30px;
+}
+
+.panel ul {
+  display: grid;
+  gap: 8px;
+  width: min(540px, 74vw);
+  margin: 0;
+  padding: 0 0 0 18px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.choices {
+  display: flex;
+  gap: 10px;
 }
 
 .turn {

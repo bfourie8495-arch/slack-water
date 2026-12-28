@@ -1,5 +1,5 @@
 import { CONFIG, type UnitType } from '../config';
-import { HIGH, LOW, ROCK, SILT, tileIndex, type GameMap } from './map';
+import { HIGH, isSolid, LOW, SILT, tileIndex, type GameMap } from './map';
 
 export type Travel = 'ground' | 'skim';
 
@@ -12,7 +12,7 @@ export const travelOf = (type: UnitType): Travel => (CONFIG.units[type].skims ? 
 const HAZARD = 60;
 
 export function tileCost(terrain: number, travel: Travel, flooded: boolean): number {
-  if (terrain === ROCK) return Infinity;
+  if (isSolid(terrain)) return Infinity;
   if (terrain === HIGH) return 1;
   if (terrain === LOW) return flooded && travel === 'ground' ? HAZARD : 1;
   return flooded && travel === 'skim' ? 1 : HAZARD;
@@ -30,16 +30,17 @@ export interface FlowField {
   cost: Float64Array;
 }
 
+// Objects, not [dx, dy, length] lists: unpacking a list in the inner loop took most of the time.
 const NEIGHBOURS = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1],
-  [1, 1, Math.SQRT2],
-  [1, -1, Math.SQRT2],
-  [-1, 1, Math.SQRT2],
-  [-1, -1, Math.SQRT2],
-] as const;
+  { dx: 1, dy: 0, length: 1 },
+  { dx: -1, dy: 0, length: 1 },
+  { dx: 0, dy: 1, length: 1 },
+  { dx: 0, dy: -1, length: 1 },
+  { dx: 1, dy: 1, length: Math.SQRT2 },
+  { dx: 1, dy: -1, length: Math.SQRT2 },
+  { dx: -1, dy: 1, length: Math.SQRT2 },
+  { dx: -1, dy: -1, length: Math.SQRT2 },
+];
 
 const MAX_FIELDS = 96;
 const caches = new WeakMap<GameMap, Map<string, FlowField>>();
@@ -64,12 +65,16 @@ export function flowField(map: GameMap, travel: Travel, flooded: boolean, goal: 
   return field;
 }
 
-/** Dijkstra's algorithm, run outwards from the goal. */
+/**
+ * Dijkstra's algorithm, run outwards from the goal. The goal can be inside a building or a wreck:
+ * the search spreads through that one for nothing, so the route leads to whichever side is nearest.
+ */
 function buildField(map: GameMap, travel: Travel, flooded: boolean, goal: number): FlowField {
   const { width, height, tiles } = map;
   const next = new Int32Array(tiles.length).fill(-1);
   const cost = new Float64Array(tiles.length).fill(Infinity);
   const price = tiles.map((terrain) => tileCost(terrain, travel, flooded));
+  if (isSolid(tiles[goal]!)) openUp(map, goal, price);
   const heap = new Heap();
   cost[goal] = 0;
   heap.push(goal, 0);
@@ -77,7 +82,7 @@ function buildField(map: GameMap, travel: Travel, flooded: boolean, goal: number
   for (let tile = heap.pop(cost); tile >= 0; tile = heap.pop(cost)) {
     const x = tile % width;
     const y = (tile - x) / width;
-    for (const [dx, dy, length] of NEIGHBOURS) {
+    for (const { dx, dy, length } of NEIGHBOURS) {
       const nx = x + dx;
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
@@ -99,41 +104,67 @@ function buildField(map: GameMap, travel: Travel, flooded: boolean, goal: number
   return { next, cost };
 }
 
-/** A small binary heap. Stale entries are skipped on the way out, which is simpler than updating them. */
+/** Make the building or wreck round this tile free to cross. Two never touch, so it can't spread to another. */
+function openUp({ width, height, tiles }: GameMap, tile: number, price: number[]): void {
+  const queue = [tile];
+  price[tile] = 0;
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    const x = next % width;
+    const y = (next - x) / width;
+    for (const { dx, dy } of NEIGHBOURS.slice(0, 4)) {
+      const neighbour = next + dy * width + dx;
+      if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue;
+      if (tiles[neighbour] !== tiles[tile] || price[neighbour] === 0) continue;
+      price[neighbour] = 0;
+      queue.push(neighbour);
+    }
+  }
+}
+
+/**
+ * A small binary heap, cheapest tile first. Two flat arrays rather than a list of objects, because every
+ * route table goes through it thousands of times and a new building means redoing a dozen tables at once.
+ * Stale entries are skipped on the way out, which is simpler than updating them.
+ */
 class Heap {
-  private readonly items: { tile: number; cost: number }[] = [];
+  private readonly tiles: number[] = [];
+  private readonly costs: number[] = [];
 
   push(tile: number, cost: number): void {
-    const { items } = this;
-    let i = items.length;
-    items.push({ tile, cost });
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (items[parent]!.cost <= items[i]!.cost) break;
-      [items[parent], items[i]] = [items[i]!, items[parent]!];
-      i = parent;
+    const { tiles, costs } = this;
+    let hole = tiles.length;
+    while (hole > 0) {
+      const parent = (hole - 1) >> 1;
+      if (costs[parent]! <= cost) break;
+      tiles[hole] = tiles[parent]!;
+      costs[hole] = costs[parent]!;
+      hole = parent;
     }
+    tiles[hole] = tile;
+    costs[hole] = cost;
   }
 
   pop(best: Float64Array): number {
-    const { items } = this;
-    while (items.length > 0) {
-      const top = items[0]!;
-      const last = items.pop()!;
-      if (items.length > 0) {
-        items[0] = last;
-        for (let i = 0; ; ) {
-          const left = i * 2 + 1;
-          const right = left + 1;
-          let least = i;
-          if (left < items.length && items[left]!.cost < items[least]!.cost) least = left;
-          if (right < items.length && items[right]!.cost < items[least]!.cost) least = right;
-          if (least === i) break;
-          [items[least], items[i]] = [items[i]!, items[least]!];
-          i = least;
+    const { tiles, costs } = this;
+    while (tiles.length > 0) {
+      const topTile = tiles[0]!;
+      const topCost = costs[0]!;
+      const tile = tiles.pop()!;
+      const cost = costs.pop()!;
+      const size = tiles.length;
+      if (size > 0) {
+        let hole = 0;
+        for (let child = 1; child < size; child = hole * 2 + 1) {
+          if (child + 1 < size && costs[child + 1]! < costs[child]!) child++;
+          if (costs[child]! >= cost) break;
+          tiles[hole] = tiles[child]!;
+          costs[hole] = costs[child]!;
+          hole = child;
         }
+        tiles[hole] = tile;
+        costs[hole] = cost;
       }
-      if (top.cost <= best[top.tile]!) return top.tile;
+      if (topCost <= best[topTile]!) return topTile;
     }
     return -1;
   }

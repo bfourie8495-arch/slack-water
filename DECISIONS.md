@@ -108,3 +108,66 @@ It gives orders through the same commands as the player. The real AI is mileston
 
 **What the simulations say:** two stand-ins playing each other won 12 and 18 of 30, within chance for an even map.
 A typical match lasted 4 minutes 40. A player who does nothing lost 18 of 20.
+
+**Phone result:** "Looking great". No frame rates or counts were given, and whether the tide changed any decisions
+went unanswered, so milestone 3 builds the economy round the tide instead of assuming it already matters.
+
+## Milestone 3: economy, buildings and production
+
+**Wrecks are tuned by what a Hauler earns a minute, floods included, not by the size of the load.**
+Home 63, causeway 74, basin 88, island 85. While it's dry the last two pay about 120.
+Why: the first loads looked generous, but the longer trips cancelled them out. The safe wreck paid 63 and the
+basin 65, so the best plan was never to leave home. A test now fails if that happens again.
+
+**Haulers look after themselves when the tide comes.** At the warning, any the sea would cut off turn back, wait at
+home, and go out again when it drains. An order given during the warning is obeyed for one trip, which is your gamble.
+The causeway wreck stays dry: moving them there for each flood earned 16% more by six minutes in simulation.
+Rejected: finding them dry work automatically. That choice is what makes the tide matter to the economy.
+
+**One build bar, always there, at the bottom between the thumbs.** Tap to order, hold to take the last one back.
+Why: topping up an army must not mean leaving the fight to find a building. The bar acts on the finger lifting, not
+on `click`, because phones don't send a click for one finger while another is on the map.
+Rejected: tapping a building to open its menu.
+
+**A building you're placing only ever sits where it's allowed.** It jumps to the nearest free site.
+Why: there is no "can't build here" state to explain. Rejected: a red or green outline that can be refused.
+
+**Two clear tiles round every building.**
+Why: the widest unit always fits through, and nobody can wall a Base in, by accident or on purpose.
+
+**Power is a limit on units:** 10 from the Base, 10 from each Generator, 30 at most.
+Why: it gives Generators a job without a second resource, and keeps a match to the 60 units the game is built for.
+
+**You pay when you order and get it all back if you cancel. A crew with no Haulers gets the next one free.**
+Why: losing them all should be a setback, not a slow defeat.
+
+**Units sent at a building fight their way there.** Sent at a unit, they go for that unit.
+Why: a simulated player with 13 fighters to 11 tapped the enemy Base and lost 16 units in 30 seconds, because they hit
+the wall while being shot in the back. Tapping the Base is the obvious way to attack on a phone, so it has to work.
+A unit only leaves its way by 4 tiles, measured from the closest it has got by road. The first version measured from
+wherever the unit stood, and a single runaway could lead a Bulwark 27 tiles back the way it came.
+This is most of the "attack-move" idea from LATER.md, brought forward because of that result.
+
+**The Base shoots back.** It sees off a raider or two. An army beats it, and Lobbers outrange it.
+Why: without it, 40 matches out of 40 between equal sides ended at about 4:15, because losing one fight lost the game.
+Tougher walls alone only moved that to 5:18. With the gun the median is 8 minutes, and the side that earned less wins
+about one in four. A small raid also no longer needs you to drop what you're doing.
+Rejected: a stronger gun. At 18 damage a shot instead of 12, 7 matches in 12 never finished.
+
+**A warning button when something of yours is hit out of view.** Tapping it takes you there.
+Why: it was in LATER.md, but this milestone asks whether you can run a base and a fight at once, and that can't be
+judged fairly if you can't tell your base is under attack.
+
+**The opponent is still a stand-in with a fixed routine.** Same rules, same prices, orders only (there's a test).
+What holds it back is in `CONFIG.sparring`: one purchase every 6 seconds, 6 Haulers, no attack before 3:30.
+
+**What the simulations say.** Two stand-ins: 21 wins to 19, median 8.1 minutes, longest 19.
+Against rough imitations of a person, 8 matches each: someone who does nothing loses at 4:30, a slow player wins 5,
+a steady one wins all 8 in about 12 minutes. They're crude, so a real player's result counts for more.
+
+**Speed.** Route tables take 0.34 ms each, down from 1.10. Most of the time was going on unpacking small lists in the
+inner loop, not on the search itself. With 60 units fighting on a machine slowed 4x, the game's own work takes 3.8 ms
+of a 16.7 ms frame, 7.7 at worst.
+
+**Known gap:** if every wreck is empty and neither side can break a Base, nobody can win. It hasn't happened in 40
+simulated matches. To settle in milestone 5.

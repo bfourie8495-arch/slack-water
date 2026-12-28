@@ -1,5 +1,5 @@
 import { CONFIG } from '../config';
-import { LOW, ROCK, tileIndex, type GameMap } from './map';
+import { isSolid, LOW, tileIndex, type GameMap } from './map';
 import { clearLine, everPassable, flowField, tileCost, travelOf, type Travel } from './paths';
 import type { Command, MoveOrder, Point, Unit, World } from './world';
 
@@ -45,8 +45,8 @@ export function applyMove(world: World, command: Command & { kind: 'move' }, flo
   }
 }
 
-/** Is there room for a body this size here, clear of rock and hazards? */
-function roomFor(map: GameMap, travel: Travel, flooded: boolean, x: number, y: number, radius: number): boolean {
+/** Is there room for a body this size here, clear of walls and hazards? */
+export function roomFor(map: GameMap, travel: Travel, flooded: boolean, x: number, y: number, radius: number): boolean {
   if (x < radius || y < radius || x > map.width - radius || y > map.height - radius) return false;
   const reach = radius * 0.9;
   return [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach]].every(
@@ -111,7 +111,7 @@ function assignSpots(
 }
 
 /** The `count` honeycomb cells nearest the centre that pass the test. */
-function honeycomb(
+export function honeycomb(
   map: GameMap,
   centre: Point,
   count: number,
@@ -236,6 +236,10 @@ function nextWaypoint(
 /** Holding a gap: a Bulwark standing still can't be shoved by the enemy. */
 const isBraced = (unit: Unit) => CONFIG.units[unit.type].braces && unit.still > 0;
 
+/** Haulers at work slip past their own side. Otherwise two-way traffic jams, and a parked army stops the scrap. */
+const canPass = (a: Unit, b: Unit) =>
+  a.owner === b.owner && (a.order?.kind === 'gather' || b.order?.kind === 'gather');
+
 /** Push overlapping units apart, the lighter one further. Every pair is checked: 60 units is only 1,770. */
 export function separate(world: World, flooded: boolean): void {
   const { units, map } = world;
@@ -265,6 +269,7 @@ export function separate(world: World, flooded: boolean): void {
     const a = units[i]!;
     for (let j = i + 1; j < units.length; j++) {
       const b = units[j]!;
+      if (canPass(a, b)) continue;
       if (a.owner !== b.owner && isBraced(a) !== isBraced(b)) {
         held.push(isBraced(a) ? [a, b] : [b, a]);
         continue;
@@ -280,24 +285,24 @@ export function separate(world: World, flooded: boolean): void {
 
   units.forEach((unit, i) => {
     const { radius } = CONFIG.units[unit.type];
-    keepOutOfRock(map, unit, radius);
+    keepOutOfSolids(map, unit, radius);
     unit.x = clamp(unit.x, radius, map.width - radius);
     unit.y = clamp(unit.y, radius, map.height - radius);
-    // Nobody gets shoved off dry ground into the water, or onto silt, by a crowd.
+    // Nobody gets shoved off dry ground into the water, onto silt or inside a wall by a crowd.
     const travel = travelOf(unit.type);
     const costAt = (point: Point) => tileCost(map.tiles[tileIndex(map, point.x, point.y)]!, travel, flooded);
-    if (costAt(before[i]!) === 1 && costAt(unit) > 1) {
+    if (costAt(unit) > costAt(before[i]!)) {
       unit.x = before[i]!.x;
       unit.y = before[i]!.y;
     }
   });
 }
 
-function keepOutOfRock(map: GameMap, unit: Unit, radius: number): void {
+function keepOutOfSolids(map: GameMap, unit: Unit, radius: number): void {
   for (let row = Math.floor(unit.y - radius); row <= Math.floor(unit.y + radius); row++) {
     for (let column = Math.floor(unit.x - radius); column <= Math.floor(unit.x + radius); column++) {
       if (row < 0 || column < 0 || row >= map.height || column >= map.width) continue;
-      if (map.tiles[row * map.width + column] !== ROCK) continue;
+      if (!isSolid(map.tiles[row * map.width + column]!)) continue;
       const dx = unit.x - clamp(unit.x, column, column + 1);
       const dy = unit.y - clamp(unit.y, row, row + 1);
       const distance = Math.hypot(dx, dy);

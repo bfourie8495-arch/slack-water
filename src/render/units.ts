@@ -1,5 +1,6 @@
 import type { UnitType } from '../config';
 import { PALETTE, type Crew } from './palette';
+import { sprite } from './sprites';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -34,6 +35,29 @@ function hauler(ctx: Ctx, crew: Crew): void {
   ctx.beginPath();
   ctx.roundRect(0.36, -0.34, 0.3, 0.68, 0.08);
   ctx.fillStyle = crew.deck;
+  ctx.fill();
+}
+
+/** The same with its hopper heaped full, so you can see which way the scrap is going. */
+function ladenHauler(ctx: Ctx, crew: Crew): void {
+  hauler(ctx, crew);
+  polygon(ctx, [
+    [-0.86, -0.16],
+    [-0.56, -0.5],
+    [-0.1, -0.42],
+    [0.2, -0.08],
+    [0.12, 0.36],
+    [-0.3, 0.5],
+    [-0.74, 0.36],
+  ]);
+  paint(ctx, PALETTE.scrap);
+  polygon(ctx, [
+    [-0.58, -0.1],
+    [-0.28, -0.26],
+    [-0.08, 0],
+    [-0.36, 0.18],
+  ]);
+  ctx.fillStyle = PALETTE.scrapLight;
   ctx.fill();
 }
 
@@ -94,48 +118,23 @@ function bulwark(ctx: Ctx, crew: Crew): void {
 const SHAPES: Record<UnitType, (ctx: Ctx, crew: Crew) => void> = { hauler, skimmer, lobber, bulwark };
 
 /** Room around the collision circle for booms, shields and outlines, as a multiple of the radius. */
-const SPRITE_REACH = 1.8;
-const SIZE_STEP = 1.25;
-
-const sprites = new Map<string, HTMLCanvasElement>();
-
-/**
- * Each unit is drawn once per size and then stamped: curves are slow to paint, copying an image is not.
- * Sizes go up in 25% steps and are only ever shrunk to fit, so they stay sharp and the cache stays small.
- */
-function sprite(type: UnitType, owner: number, radiusPx: number): { image: HTMLCanvasElement; radius: number } {
-  const step = Math.ceil(Math.log(radiusPx) / Math.log(SIZE_STEP));
-  const radius = SIZE_STEP ** step;
-  const key = `${type}:${owner}:${step}`;
-  let image = sprites.get(key);
-  if (!image) {
-    image = document.createElement('canvas');
-    image.width = image.height = Math.ceil(radius * SPRITE_REACH * 2);
-    const ctx = image.getContext('2d')!;
-    ctx.translate(image.width / 2, image.height / 2);
-    ctx.scale(radius, radius);
-    ctx.lineWidth = Math.max(0.12, 3 / radius);
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = PALETTE.ink;
-    SHAPES[type](ctx, PALETTE.crews[owner % PALETTE.crews.length]!);
-    sprites.set(key, image);
-  }
-  return { image, radius };
-}
+const REACH = 1.8;
 
 /** `ratio` is device pixels per CSS pixel: sprites are made at the screen's real resolution. */
 export function drawUnit(
   ctx: Ctx,
-  type: UnitType,
-  owner: number,
+  { type, owner, heading, laden }: { type: UnitType; owner: number; heading: number; laden: boolean },
   x: number,
   y: number,
   radius: number,
-  heading: number,
   ratio: number,
 ): void {
-  const { image, radius: drawnRadius } = sprite(type, owner, radius * ratio);
-  const size = (image.width * radius) / drawnRadius;
+  const { image, shrink } = sprite(`${type}:${owner}:${laden}`, radius * ratio, REACH, (brush, unitPx) => {
+    brush.lineWidth = Math.max(0.12, 3 / unitPx);
+    brush.strokeStyle = PALETTE.ink;
+    (laden ? ladenHauler : SHAPES[type])(brush, PALETTE.crews[owner % PALETTE.crews.length]!);
+  });
+  const size = (image.width * shrink) / ratio;
   const cos = Math.cos(heading) * ratio;
   const sin = Math.sin(heading) * ratio;
   ctx.setTransform(cos, sin, -sin, cos, x * ratio, y * ratio);

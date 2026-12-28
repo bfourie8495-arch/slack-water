@@ -1,9 +1,7 @@
-import { CONFIG, type UnitType } from '../config';
-import { applyAttack, decide, drown, fire, landShells, settleDamage, type Hurt } from './combat';
+import { CONFIG, type BuildingType, type UnitType, type WreckKind } from '../config';
+import type { Footprint } from './footprint';
 import type { GameMap } from './map';
-import { applyMove, separate } from './movement';
 import { createRng, type Rng } from './rng';
-import { tideAt } from './tide';
 
 export interface Point {
   x: number;
@@ -23,7 +21,20 @@ export interface MoveOrder extends Point {
 
 export interface AttackOrder {
   kind: 'attack';
+  /** A unit or a building. */
   targetId: number;
+}
+
+/** A Hauler's round: out to a wreck, load, home, and out again until told otherwise. */
+export interface GatherOrder {
+  kind: 'gather';
+  wreckId: number;
+  /** `shelter` is home, but staying there until the tide has been and gone. */
+  stage: 'out' | 'load' | 'home' | 'shelter';
+  /** Where it means to stand, so a crew spreads round a wreck instead of piling up. */
+  berth: Point | null;
+  /** Ticks spent loading so far. */
+  loaded: number;
 }
 
 export interface Unit extends Point {
@@ -36,7 +47,7 @@ export interface Unit extends Point {
   prevX: number;
   prevY: number;
   prevHeading: number;
-  order: MoveOrder | AttackOrder | null;
+  order: MoveOrder | AttackOrder | GatherOrder | null;
   /** Where it was last told to be. Idle units defend this spot and come back to it. */
   post: Point;
   /** Who an idle unit has chosen to fight. */
@@ -47,6 +58,29 @@ export interface Unit extends Point {
   still: number;
   /** Held up at the water's edge, or cut off. It carries on when the way opens. */
   waiting: boolean;
+  /** Scrap on board. Only Haulers ever have any. */
+  cargo: number;
+}
+
+export interface Building extends Footprint {
+  id: number;
+  owner: number;
+  type: BuildingType;
+  hp: number;
+  /** Ticks of building work still to do. It does nothing until this reaches 0. */
+  toBuild: number;
+  /** Units on order, first in line first, and what was paid for each. */
+  queue: { type: UnitType; paid: number }[];
+  /** Ticks spent on the first in line. */
+  progress: number;
+  /** Ticks until its weapon is ready, if it has one. */
+  reload: number;
+}
+
+export interface Wreck extends Footprint {
+  id: number;
+  kind: WreckKind;
+  scrap: number;
 }
 
 export interface Shell {
@@ -65,25 +99,41 @@ export interface World {
   tick: number;
   rng: Rng;
   nextId: number;
+  /** The seabed with every wreck and building stamped on it. */
   map: GameMap;
   units: Unit[];
+  buildings: Building[];
+  wrecks: Wreck[];
   shells: Shell[];
+  /** Scrap in hand, by player. */
+  scrap: number[];
 }
 
 /** The only way anyone, player or AI, can affect the world. */
 export type Command =
   | { kind: 'move'; player: number; unitIds: number[]; x: number; y: number }
-  | { kind: 'attack'; player: number; unitIds: number[]; targetId: number };
+  | { kind: 'attack'; player: number; unitIds: number[]; targetId: number }
+  | { kind: 'gather'; player: number; unitIds: number[]; wreckId: number }
+  | { kind: 'build'; player: number; type: BuildingType; left: number; top: number }
+  /** Order a unit. The simulation picks which building makes it. */
+  | { kind: 'make'; player: number; type: UnitType }
+  /** Take back the last one ordered, for a full refund. */
+  | { kind: 'cancel'; player: number; type: UnitType };
 
 /** What just happened, for drawing and (later) sound. The simulation never reads these back. */
 export type SimEvent =
-  | { kind: 'shot'; owner: number; type: UnitType; from: Point; to: Point }
+  | { kind: 'shot'; owner: number; type: UnitType | BuildingType; from: Point; to: Point }
   | { kind: 'lob'; owner: number; from: Point }
   | { kind: 'blast'; at: Point; radius: number }
-  | { kind: 'lost'; owner: number; type: UnitType; at: Point; drowned: boolean };
+  | { kind: 'lost'; owner: number; type: UnitType; at: Point; drowned: boolean }
+  | { kind: 'banked'; owner: number; amount: number; at: Point }
+  | { kind: 'emptied'; wreckId: number }
+  | { kind: 'built'; owner: number; type: BuildingType; at: Point }
+  | { kind: 'struck'; owner: number; type: BuildingType; at: Point }
+  | { kind: 'razed'; owner: number; type: BuildingType; at: Point; size: number };
 
 export function createWorld(seed: number, map: GameMap): World {
-  return { tick: 0, rng: createRng(seed), nextId: 1, map, units: [], shells: [] };
+  return { tick: 0, rng: createRng(seed), nextId: 1, map, units: [], buildings: [], wrecks: [], shells: [], scrap: [0, 0] };
 }
 
 export function spawnUnit(world: World, owner: number, type: UnitType, x: number, y: number, heading = 0): Unit {
@@ -104,31 +154,8 @@ export function spawnUnit(world: World, owner: number, type: UnitType, x: number
     reload: 0,
     still: 0,
     waiting: false,
+    cargo: 0,
   };
   world.units.push(unit);
   return unit;
-}
-
-export function step(world: World, commands: readonly Command[] = []): SimEvent[] {
-  const events: SimEvent[] = [];
-  const hurts: Hurt[] = [];
-  const flooded = tideAt(world.tick).phase === 'flood';
-
-  for (const unit of world.units) {
-    unit.prevX = unit.x;
-    unit.prevY = unit.y;
-    unit.prevHeading = unit.heading;
-  }
-  for (const command of commands) {
-    if (command.kind === 'move') applyMove(world, command, flooded);
-    else applyAttack(world, command);
-  }
-  decide(world, flooded);
-  separate(world, flooded);
-  fire(world, hurts, events);
-  landShells(world, hurts, events);
-  drown(world, flooded, hurts);
-  settleDamage(world, hurts, events);
-  world.tick++;
-  return events;
 }

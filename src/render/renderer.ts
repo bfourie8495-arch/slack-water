@@ -1,17 +1,21 @@
 import { CONFIG } from '../config';
-import type { Controller, ViewUnit } from '../input/controller';
+import type { Controller, View, ViewUnit } from '../input/controller';
+import { middleOf } from '../sim/footprint';
 import type { GameMap } from '../sim/map';
 import type { Tide } from '../sim/tide';
-import type { Shell } from '../sim/world';
+import type { Building, Point, Shell } from '../sim/world';
 import type { Camera } from './camera';
 import { drawShells, type Effects } from './effects';
 import { PALETTE } from './palette';
+import { drawBuildings, drawPlan, drawWrecks } from './structures';
 import { Terrain } from './terrain';
 import { drawUnit } from './units';
 
-export interface Scene {
+export interface Scene extends View {
+  /** The bare seabed. Wrecks and buildings are drawn on top. */
   map: GameMap;
-  units: readonly ViewUnit[];
+  /** Every tile the building being positioned could cover. */
+  open: readonly Point[];
   shells: readonly Shell[];
   effects: Effects;
   /** Simulation time including the part-tick since the last one, for anything drawn from tick numbers. */
@@ -48,6 +52,9 @@ export class Renderer {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.terrain.draw(ctx, camera, ratio, scene.tide, now);
 
+    drawWrecks(ctx, camera, scene.wrecks, ratio);
+    drawBuildings(ctx, camera, scene.buildings, ratio, now);
+
     const lit = controller.box ? new Set(controller.boxed.map((unit) => unit.id)) : controller.selection;
     const seen = scene.units.filter((unit) => camera.sees(unit.x, unit.y, 2));
     this.drawShadows(seen);
@@ -57,17 +64,18 @@ export class Renderer {
       const radius = CONFIG.units[unit.type].radius * camera.zoom;
       const x = camera.toScreenX(unit.x);
       const y = camera.toScreenY(unit.y);
-      drawUnit(ctx, unit.type, unit.owner, x, y, radius, unit.heading, ratio);
+      drawUnit(ctx, unit, x, y, radius, ratio);
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
     drawShells(ctx, camera, scene.shells, scene.tick);
     scene.effects.draw(ctx, camera, now);
-    this.drawHealth(seen, lit);
+    this.drawHealth(seen, lit, scene.buildings);
     this.drawWaiting(seen.filter((unit) => unit.waiting && unit.owner === controller.player));
     this.drawMarker(controller, scene.units, now);
+    if (controller.plan) drawPlan(ctx, camera, { ...controller.plan, open: scene.open }, controller.player, ratio, now);
     this.drawBox(controller);
-    if (scene.hold && !controller.box) this.drawHold(scene.hold);
+    if (scene.hold && !controller.box && !controller.plan) this.drawHold(scene.hold);
   }
 
   private circles(units: readonly ViewUnit[], scale: number, extraPx: number, offset: number): void {
@@ -116,30 +124,32 @@ export class Renderer {
     ctx.stroke();
   }
 
-  /** Bars show only for units that are hurt or selected, to keep the field uncluttered. */
-  private drawHealth(units: readonly ViewUnit[], lit: ReadonlySet<number>): void {
+  /** Bars show only for what's hurt, selected or going up, to keep the field uncluttered. */
+  private drawHealth(units: readonly ViewUnit[], lit: ReadonlySet<number>, buildings: readonly Building[]): void {
     const { ctx, camera } = this;
-    const shown = units.filter((unit) => lit.has(unit.id) || unit.hp < CONFIG.units[unit.type].hp);
-    const box = (unit: ViewUnit) => {
-      const radius = CONFIG.units[unit.type].radius * camera.zoom;
+    const bars: { x: number; y: number; width: number; share: number }[] = [];
+    for (const unit of units) {
+      const { hp, radius: tiles } = CONFIG.units[unit.type];
+      if (!lit.has(unit.id) && unit.hp >= hp) continue;
+      const radius = tiles * camera.zoom;
       const width = Math.max(22, radius * 1.9);
-      return { x: camera.toScreenX(unit.x) - width / 2, y: camera.toScreenY(unit.y) - radius * 1.35 - 9, width };
-    };
-    ctx.beginPath();
-    for (const unit of shown) {
-      const { x, y, width } = box(unit);
-      ctx.rect(x - 1.5, y - 1.5, width + 3, 8);
+      bars.push({ x: camera.toScreenX(unit.x) - width / 2, y: camera.toScreenY(unit.y) - radius * 1.35 - 9, width, share: unit.hp / hp });
     }
+    for (const building of buildings) {
+      const { hp } = CONFIG.buildings[building.type];
+      const middle = middleOf(building);
+      if (building.hp >= hp || !camera.sees(middle.x, middle.y, building.width)) continue;
+      const width = building.width * camera.zoom * 0.8;
+      bars.push({ x: camera.toScreenX(middle.x) - width / 2, y: camera.toScreenY(building.top) - 9, width, share: building.hp / hp });
+    }
+
+    ctx.beginPath();
+    for (const { x, y, width } of bars) ctx.rect(x - 1.5, y - 1.5, width + 3, 8);
     ctx.fillStyle = PALETTE.ink;
     ctx.fill();
     for (const low of [false, true]) {
       ctx.beginPath();
-      for (const unit of shown) {
-        const share = Math.max(0, unit.hp / CONFIG.units[unit.type].hp);
-        if (share < 0.35 !== low) continue;
-        const { x, y, width } = box(unit);
-        ctx.rect(x, y, width * share, 5);
-      }
+      for (const { x, y, width, share } of bars) if (share < 0.35 === low) ctx.rect(x, y, width * Math.max(0, share), 5);
       ctx.fillStyle = low ? PALETTE.alarm : PALETTE.cream;
       ctx.fill();
     }
@@ -172,15 +182,15 @@ export class Renderer {
     const { marker } = controller;
     if (!marker) return;
     const age = (now - marker.t) / CONFIG.render.markerMs;
-    const target = marker.targetId === null ? marker : units.find((unit) => unit.id === marker.targetId);
+    const target = marker.unitId === null ? marker : units.find((unit) => unit.id === marker.unitId);
     if (age >= 1 || !target) {
       controller.marker = null;
       return;
     }
     const { ctx, camera } = this;
     ctx.beginPath();
-    ctx.arc(camera.toScreenX(target.x), camera.toScreenY(target.y), 34 * (1 - age) + (marker.targetId === null ? 5 : 18), 0, Math.PI * 2);
-    this.outlined(7, 4, marker.targetId === null ? PALETTE.cream : PALETTE.alarm);
+    ctx.arc(camera.toScreenX(target.x), camera.toScreenY(target.y), 34 * (1 - age) + (marker.hostile ? 18 : 5), 0, Math.PI * 2);
+    this.outlined(7, 4, marker.hostile ? PALETTE.alarm : PALETTE.cream);
   }
 
   private drawBox(controller: Controller): void {

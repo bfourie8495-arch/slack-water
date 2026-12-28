@@ -1,15 +1,22 @@
-import { CONFIG } from '../config';
+import { CONFIG, type WreckKind } from '../config';
+import type { Footprint } from './footprint';
 
 /**
  * low   floods with the tide
  * high  always dry
  * silt  too soft to cross when dry; Skimmers float over it in a flood
  * rock  never passable
+ * hulk  under a wreck, never passable
+ * built under a building, passable again once it's gone
  */
 export const LOW = 0;
 export const HIGH = 1;
 export const SILT = 2;
 export const ROCK = 3;
+export const HULK = 4;
+export const BUILT = 5;
+
+export const isSolid = (terrain: number) => terrain >= ROCK;
 
 export interface GameMap {
   width: number;
@@ -17,10 +24,22 @@ export interface GameMap {
   tiles: number[];
 }
 
-type Point = readonly [number, number];
+type Point = readonly [x: number, y: number];
 
 export function flatMap(width: number = CONFIG.map.width, height: number = CONFIG.map.height): GameMap {
   return { width, height, tiles: new Array<number>(width * height).fill(HIGH) };
+}
+
+/**
+ * The same map with something put up or taken away. Always a new map, never a change to the old one:
+ * routes are remembered per map, so they can't outlive the ground they were worked out for.
+ */
+export function stamp(map: GameMap, { left, top, width, height }: Footprint, terrain: number): GameMap {
+  const tiles = [...map.tiles];
+  for (let row = top; row < top + height; row++) {
+    for (let column = left; column < left + width; column++) tiles[row * map.width + column] = terrain;
+  }
+  return { ...map, tiles };
 }
 
 /** Build a map from text, for tests: . low, # high, ~ silt, X rock. */
@@ -39,10 +58,18 @@ export function terrainAt(map: GameMap, x: number, y: number): number {
   return map.tiles[tileIndex(map, x, y)]!;
 }
 
-/** Where each crew starts. The map is the same turned upside down, so neither side has an advantage. */
+/** The middle of each Base. The map is the same turned upside down, so neither side has an advantage. */
 export const STARTS: readonly Point[] = [
-  [10, 29],
-  [54, 11],
+  [12, 29],
+  [52, 11],
+];
+
+/** The top left corner of each wreck. Each has a twin on the other side, except the one in the middle. */
+export const WRECK_SITES: readonly { kind: WreckKind; left: number; top: number }[] = [
+  { kind: 'home', left: 2, top: 28 },
+  { kind: 'basin', left: 23, top: 22 },
+  { kind: 'causeway', left: 28, top: 35 },
+  { kind: 'island', left: 30, top: 19 },
 ];
 
 /**
@@ -84,7 +111,6 @@ export function basinMap(): GameMap {
   paint(ROCK, band([[21, 15.5], [23.5, 19.5]], 0.9));
   paint(ROCK, band([[27, 26.5], [31, 27.5]], 0.9));
   paint(SILT, oval(15.5, 13.5, 4, 2.8));
-  paint(ROCK, oval(32, 20, 1.6, 1.1));
   return map;
 }
 

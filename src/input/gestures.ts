@@ -3,7 +3,8 @@ import { CONFIG } from '../config';
 /** What the player meant, once we can tell. Positions are CSS pixels, times are milliseconds. */
 export type Intent =
   | { kind: 'tap'; x: number; y: number; t: number }
-  | { kind: 'panStart' }
+  /** Where the finger first landed, not where the drag was recognised. */
+  | { kind: 'panStart'; x: number; y: number }
   | { kind: 'pan'; dx: number; dy: number }
   | { kind: 'panEnd'; vx: number; vy: number }
   | { kind: 'pinch'; x: number; y: number; dx: number; dy: number; scale: number }
@@ -181,7 +182,7 @@ export class Gestures {
     this.mode = 'pan';
     this.trail = [];
     this.remember(finger, t);
-    this.emit({ kind: 'panStart' });
+    this.emit({ kind: 'panStart', x: finger.startX, y: finger.startY });
   }
 
   private startPinch(): void {

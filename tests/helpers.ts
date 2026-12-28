@@ -1,7 +1,8 @@
 import { CONFIG, UNIT_TYPES } from '../src/config';
 import { flatMap } from '../src/sim/map';
 import { nextRandom } from '../src/sim/rng';
-import { createWorld, spawnUnit, step, type Command, type SimEvent, type World } from '../src/sim/world';
+import { step } from '../src/sim/step';
+import { createWorld, spawnUnit, type Command, type SimEvent, type World } from '../src/sim/world';
 
 export function run(world: World, seconds: number): SimEvent[] {
   const events: SimEvent[] = [];

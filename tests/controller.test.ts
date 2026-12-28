@@ -2,11 +2,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
 import { Controller, type ViewUnit } from '../src/input/controller';
 import { Camera } from '../src/render/camera';
-import type { Command } from '../src/sim/world';
+import { addBuilding, canPlace, nearestSite } from '../src/sim/buildings';
+import { flatMap } from '../src/sim/map';
+import { addWreck } from '../src/sim/match';
+import { createWorld, type Building, type Command, type World, type Wreck } from '../src/sim/world';
 
 let camera: Camera;
 let units: ViewUnit[];
+let world: World;
 let orders: Command[];
+let said: string[];
 let controller: Controller;
 
 const unit = (id: number, type: ViewUnit['type'], x: number, y: number, owner = 0): ViewUnit => ({
@@ -19,6 +24,7 @@ const unit = (id: number, type: ViewUnit['type'], x: number, y: number, owner = 
   hp: 1,
   waiting: false,
   drowning: false,
+  laden: false,
 });
 const selected = () => [...controller.selection].sort((a, b) => a - b);
 /** Tap `offset` pixels to the right of a unit. */
@@ -38,8 +44,18 @@ beforeEach(() => {
     unit(4, 'skimmer', 2, 2), // off screen
     unit(5, 'skimmer', 28, 20, 1), // the other crew's
   ];
+  world = createWorld(1, flatMap());
+  world.nextId = 100;
   orders = [];
-  controller = new Controller(0, camera, () => units, (command) => orders.push(command));
+  said = [];
+  controller = new Controller(0, camera, {
+    view: () => ({ units, buildings: world.buildings, wrecks: world.wrecks }),
+    issue: (command) => orders.push(command),
+    site: (type, near) => nearestSite(world, 0, type, near),
+    cutOff: (wreck) => wreck.kind === 'basin',
+    say: (text) => said.push(text),
+    buzz: () => {},
+  });
 });
 
 describe('selecting', () => {
@@ -160,5 +176,158 @@ describe('camera', () => {
     expect(rest).toBeGreaterThan(start + 2);
     controller.update(16);
     expect(camera.x).toBe(rest);
+  });
+});
+
+describe('wrecks and buildings', () => {
+  let wreck: Wreck;
+  let home: Building;
+  let away: Building;
+  beforeEach(() => {
+    wreck = addWreck(world, { kind: 'home', left: 38, top: 17, width: 3, height: 2 });
+    home = addBuilding(world, 0, 'base', 24, 22);
+    away = addBuilding(world, 1, 'workshop', 38, 22);
+    units = [unit(1, 'hauler', 30, 18), unit(2, 'bulwark', 33, 18), unit(3, 'hauler', 30, 24)];
+  });
+
+  it('sends Haulers to work on a wreck, and everyone else to stand by it', () => {
+    [1, 2].forEach((id) => controller.selection.add(id));
+    tapGround(39.5, 18, 0);
+    expect(orders).toEqual([
+      { kind: 'move', player: 0, unitIds: [2], x: 39.5, y: 18 },
+      { kind: 'gather', player: 0, unitIds: [1], wreckId: wreck.id },
+    ]);
+  });
+
+  it('attacks an enemy building with the fighters only', () => {
+    [1, 2].forEach((id) => controller.selection.add(id));
+    tapGround(39, 23, 0);
+    expect(orders).toEqual([{ kind: 'attack', player: 0, unitIds: [2], targetId: away.id }]);
+    expect(controller.marker).toMatchObject({ x: 39.5, y: 23.5, hostile: true });
+  });
+
+  it('says so when only Haulers are told to attack', () => {
+    controller.selection.add(1);
+    tapGround(39, 23, 0);
+    expect(orders).toEqual([]);
+    expect(said).toEqual(['Haulers can’t fight']);
+  });
+
+  it('treats your own building as a place to go', () => {
+    controller.selection.add(2);
+    tapGround(26, 24, 0);
+    expect(orders).toEqual([expect.objectContaining({ kind: 'move', unitIds: [2] })]);
+  });
+
+  it('with nobody selected, a tap says what the thing is for and orders nothing', () => {
+    tapGround(39.5, 18, 0);
+    tapGround(26, 24, 500);
+    tapGround(39, 23, 1000);
+    expect(said).toEqual([
+      '1,200 scrap left, 8 a load. Safe in a flood',
+      'Base: makes Haulers, takes in scrap and shoots raiders',
+      'Enemy Workshop',
+    ]);
+    expect(orders).toEqual([]);
+    expect(home.queue).toEqual([]);
+  });
+
+  it('a finger on a wall means the building, but a finger on a unit in front of it means the unit', () => {
+    units.push(unit(4, 'skimmer', 37.7, 23.5, 1));
+    controller.selection.add(2);
+    tapGround(38.2, 23.5, 0);
+    tapGround(37.8, 23.5, 900);
+    expect(orders.map((order) => order.kind === 'attack' && order.targetId)).toEqual([away.id, 4]);
+  });
+
+  it('gives a small wreck a 44px target when zoomed right out', () => {
+    camera.zoomAt(422, 195, 0.01);
+    controller.selection.add(1);
+    const edge = camera.toScreenY(wreck.top);
+    controller.handle({ kind: 'tap', x: camera.toScreenX(39.5), y: edge - 5, t: 0 });
+    expect(orders).toEqual([expect.objectContaining({ kind: 'gather' })]);
+  });
+});
+
+describe('placing a building', () => {
+  beforeEach(() => {
+    addBuilding(world, 0, 'base', 28, 18);
+    units = [unit(1, 'bulwark', 36, 20)];
+    camera.centreOn(35, 20);
+  });
+  const middle = () => {
+    const { size } = CONFIG.buildings[controller.plan!.type];
+    return { x: controller.plan!.left + size / 2, y: controller.plan!.top + size / 2 };
+  };
+  const allowed = () => canPlace(world, 0, controller.plan!.type, controller.plan!.left, controller.plan!.top);
+  const at = (x: number, y: number) => ({ x: camera.toScreenX(x), y: camera.toScreenY(y) });
+
+  it('starts somewhere allowed, near the middle of the screen, so two taps are enough', () => {
+    controller.startPlan('workshop');
+    expect(allowed()).toBe(true);
+    expect(Math.hypot(middle().x - 35, middle().y - 20)).toBeLessThan(1);
+    const { left, top } = controller.plan!;
+    controller.confirmPlan();
+    expect(orders).toEqual([{ kind: 'build', player: 0, type: 'workshop', left, top }]);
+    expect(controller.plan).toBeNull();
+  });
+
+  it('brings the place into view if you were looking elsewhere', () => {
+    camera.centreOn(60, 5);
+    controller.startPlan('generator');
+    const { x, y } = middle();
+    expect(camera.sees(x, y, 0)).toBe(true);
+    expect(allowed()).toBe(true);
+  });
+
+  it('a tap moves it, and only to where it’s allowed. It never selects or orders units', () => {
+    controller.selection.add(1);
+    controller.startPlan('generator');
+    tapGround(36, 23, 0);
+    expect(middle()).toEqual({ x: 36, y: 23 });
+    tapGround(30, 20, 500); // on top of the Base
+    expect(allowed()).toBe(true);
+    tapGround(36, 20, 1000); // on the Bulwark
+    expect(orders).toEqual([]);
+    expect(selected()).toEqual([1]);
+  });
+
+  it('dragging it moves it, dragging anywhere else pans', () => {
+    controller.startPlan('generator');
+    const start = middle();
+    const before = camera.x;
+    controller.handle({ kind: 'panStart', ...at(start.x + 0.5, start.y) });
+    for (let i = 0; i < 10; i++) controller.handle({ kind: 'pan', dx: 0, dy: camera.zoom * 0.3 });
+    controller.handle({ kind: 'panEnd', vx: 0, vy: 2 });
+    controller.update(16);
+    expect(middle()).toEqual({ x: start.x, y: start.y + 3 });
+    expect(camera.x).toBe(before);
+
+    controller.handle({ kind: 'panStart', ...at(start.x + 6, start.y) });
+    controller.handle({ kind: 'pan', dx: 34, dy: 0 });
+    controller.handle({ kind: 'panEnd', vx: 0, vy: 0 });
+    expect(middle()).toEqual({ x: start.x, y: start.y + 3 });
+    expect(camera.x).toBeCloseTo(before - 1, 5);
+  });
+
+  it('press, pause, then drag does the same, and never draws a selection box', () => {
+    controller.startPlan('generator');
+    const start = middle();
+    const from = at(start.x, start.y);
+    const to = at(start.x, start.y + 4);
+    const box = { startX: from.x, startY: from.y, x: to.x, y: to.y };
+    controller.handle({ kind: 'boxArmed' });
+    controller.handle({ kind: 'boxMove', box });
+    expect(controller.box).toBeNull();
+    controller.handle({ kind: 'boxEnd', box });
+    expect(middle()).toEqual({ x: start.x, y: start.y + 4 });
+    expect(selected()).toEqual([]);
+  });
+
+  it('says so when there’s no room at all', () => {
+    world.buildings = [];
+    controller.startPlan('workshop');
+    expect(controller.plan).toBeNull();
+    expect(said).toHaveLength(1);
   });
 });

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG, UNIT_TYPES } from '../src/config';
 import { basinMap, HIGH, LOW, parseMap, ROCK, SILT, STARTS, tileIndex } from '../src/sim/map';
 import { flowField, tileCost } from '../src/sim/paths';
-import { createWorld, spawnUnit, step } from '../src/sim/world';
+import { step } from '../src/sim/step';
+import { createWorld, spawnUnit } from '../src/sim/world';
 import { move, run } from './helpers';
 
 const wall = parseMap([

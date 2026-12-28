@@ -8,6 +8,9 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 - TypeScript, Vite, Canvas 2D, Vitest. Ask before adding any other dependency.
 - `src/sim/` never touches the browser. Player and AI both act only through `Command`.
 - All stats and timings go in `src/config.ts`.
+- A building or wreck changes the world by making a new map (`stamp`), never by editing one: route tables are kept
+  per map, so an edited map would leave stale routes.
+- Balance changes are measured, not guessed: play a few dozen matches in a script before and after.
 - 20 ticks a second, seeded random numbers, interpolated rendering. World state stays plain JSON.
 - Flow-field pathfinding, recalculated when the tide or buildings change.
 - Target 60fps with 60 units on a mid-range phone.
@@ -27,8 +30,9 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 
 ## Milestones
 1. Controls only: 20 units, empty map. **Done.** 120fps on the target phone.
-2. Combat between two groups, plus the tide. **Built, awaiting phone feedback.** If it isn't fun without an
-   economy, fix that before going on. `src/sim/battle.ts` and `src/ai/sparring.ts` are scaffolding for this.
-3. Economy, buildings and production.
-4. AI that gathers, builds, attacks and reacts to the tide, under the same rules as the player.
+2. Combat between two groups, plus the tide. **Done.** "Looking great".
+3. Economy, buildings and production. **Built, awaiting phone feedback.** The question that matters: can they run a
+   base and a fight at the same time with two thumbs?
+4. AI that gathers, builds, attacks and reacts to the tide, under the same rules as the player. Replaces
+   `src/ai/sparring.ts`, which is a fixed routine.
 5. Balance, sound, save and resume, then installable offline use.

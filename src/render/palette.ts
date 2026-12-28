@@ -15,6 +15,10 @@ export const PALETTE = {
   ink: '#1f2430',
   cream: '#fbf4e6',
   alarm: '#ffb42e',
+  // One hue for scrap wherever it is: in a wreck, on a Hauler, in the count at the top.
+  scrap: '#c06a32',
+  scrapDark: '#5a3423',
+  scrapLight: '#e39a5c',
   shadow: 'rgba(31, 36, 48, 0.22)',
   crews: [
     { hull: '#e0452b', deck: '#fbf4e6', dark: '#8f2415' },

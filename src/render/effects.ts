@@ -1,19 +1,22 @@
-import type { UnitType } from '../config';
+import { CONFIG, type BuildingType, type UnitType } from '../config';
 import type { Point, Shell, SimEvent } from '../sim/world';
 import type { Camera } from './camera';
 import { PALETTE } from './palette';
 
 type Ctx = CanvasRenderingContext2D;
-type Live = Exclude<SimEvent, { kind: 'lob' }> & { bornAt: number };
 
-const LASTS: Record<Live['kind'], number> = { shot: 110, blast: 320, lost: 650 };
+const LASTS = { shot: 110, blast: 320, lost: 650, banked: 1100, built: 600, razed: 1000 } as const;
+type Shown = Extract<SimEvent, { kind: keyof typeof LASTS }>;
+type Live = Shown & { bornAt: number };
+
+const isShown = (event: SimEvent): event is Shown => event.kind in LASTS;
 
 /** Short-lived visuals made from simulation events. Losing them all would change nothing in the game. */
 export class Effects {
   private live: Live[] = [];
 
   add(events: readonly SimEvent[], now: number): void {
-    for (const event of events) if (event.kind !== 'lob') this.live.push({ ...event, bornAt: now });
+    for (const event of events) if (isShown(event)) this.live.push({ ...event, bornAt: now });
   }
 
   clear(): void {
@@ -26,12 +29,17 @@ export class Effects {
       const age = Math.max(0, (now - effect.bornAt) / LASTS[effect.kind]);
       if (effect.kind === 'shot') drawShot(ctx, camera, effect.type, effect.from, effect.to, age);
       else if (effect.kind === 'blast') drawBlast(ctx, camera, effect.at, effect.radius, age);
-      else drawLoss(ctx, camera, effect.at, effect.drowned ? PALETTE.foam : PALETTE.crews[effect.owner]!.hull, age);
+      else if (effect.kind === 'banked') drawBanked(ctx, camera, effect.at, effect.amount, age);
+      else if (effect.kind === 'built') drawBuilt(ctx, camera, effect.at, CONFIG.buildings[effect.type].size, age);
+      else {
+        const colour = effect.kind === 'lost' && effect.drowned ? PALETTE.foam : PALETTE.crews[effect.owner]!.hull;
+        drawLoss(ctx, camera, effect.at, colour, effect.kind === 'razed' ? effect.size : 1, age);
+      }
     }
   }
 }
 
-function drawShot(ctx: Ctx, camera: Camera, type: UnitType, from: Point, to: Point, age: number): void {
+function drawShot(ctx: Ctx, camera: Camera, type: UnitType | BuildingType, from: Point, to: Point, age: number): void {
   const [ax, ay, bx, by] = [camera.toScreenX(from.x), camera.toScreenY(from.y), camera.toScreenX(to.x), camera.toScreenY(to.y)];
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -71,13 +79,43 @@ function drawBlast(ctx: Ctx, camera: Camera, at: Point, radius: number, age: num
   ctx.globalAlpha = 1;
 }
 
-function drawLoss(ctx: Ctx, camera: Camera, at: Point, colour: string, age: number): void {
-  const [x, y] = [camera.toScreenX(at.x), camera.toScreenY(at.y)];
+/** What a load was worth, floating up from where it was dropped off. */
+function drawBanked(ctx: Ctx, camera: Camera, at: Point, amount: number, age: number): void {
+  const size = Math.min(17, Math.max(11, camera.zoom * 0.5));
+  ctx.font = `800 ${size}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = Math.min(1, (1 - age) * 2.5);
+  const [x, y] = [camera.toScreenX(at.x), camera.toScreenY(at.y) - size * (0.8 + 1.5 * age)];
+  ctx.lineWidth = size * 0.3;
+  ctx.strokeStyle = PALETTE.ink;
+  ctx.strokeText(`+${amount}`, x, y);
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillText(`+${amount}`, x, y);
+  ctx.globalAlpha = 1;
+}
+
+function drawBuilt(ctx: Ctx, camera: Camera, at: Point, size: number, age: number): void {
+  const half = (size / 2) * camera.zoom * (1 + 0.35 * age);
+  ctx.globalAlpha = 1 - age;
   ctx.beginPath();
-  for (let i = 0; i < 7; i++) {
+  ctx.roundRect(camera.toScreenX(at.x) - half, camera.toScreenY(at.y) - half, half * 2, half * 2, camera.zoom * 0.4);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = PALETTE.cream;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+/** Bits flying off a lost unit, or a lot of bigger bits off a building. */
+function drawLoss(ctx: Ctx, camera: Camera, at: Point, colour: string, scale: number, age: number): void {
+  const [x, y] = [camera.toScreenX(at.x), camera.toScreenY(at.y)];
+  const tiles = camera.zoom * Math.sqrt(scale);
+  ctx.beginPath();
+  for (let i = 0; i < 7 * scale; i++) {
     const angle = i * 0.9 + at.x;
-    const far = camera.zoom * (0.2 + (0.7 + (i % 3) * 0.25) * Math.sqrt(age));
-    const size = camera.zoom * 0.22 * (1 - age);
+    const far = tiles * (0.2 + (0.7 + (i % 3) * 0.25) * Math.sqrt(age));
+    const size = tiles * 0.22 * (1 - age);
     const [px, py] = [x + Math.cos(angle) * far, y + Math.sin(angle) * far];
     ctx.moveTo(px + size, py);
     ctx.lineTo(px, py + size);

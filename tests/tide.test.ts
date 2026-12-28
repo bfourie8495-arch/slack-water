@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
 import { parseMap } from '../src/sim/map';
 import { tideAt } from '../src/sim/tide';
-import { createWorld, spawnUnit, step } from '../src/sim/world';
+import { step } from '../src/sim/step';
+import { createWorld, spawnUnit } from '../src/sim/world';
 import { move, run, setClock } from './helpers';
 
 const at = (seconds: number) => tideAt(seconds * CONFIG.sim.ticksPerSecond);

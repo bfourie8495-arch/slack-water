@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { sparringOrders } from '../src/ai/sparring';
 import { CONFIG, type UnitType } from '../src/config';
-import { createBattle, nextWave, reinforce, winner } from '../src/sim/battle';
-import { basinMap, flatMap, HIGH, parseMap, terrainAt } from '../src/sim/map';
-import { tideAt } from '../src/sim/tide';
-import { createWorld, spawnUnit, step, type Command, type World } from '../src/sim/world';
-import { move, run, setClock } from './helpers';
+import { addBuilding } from '../src/sim/buildings';
+import { gapTo } from '../src/sim/footprint';
+import { flatMap, parseMap } from '../src/sim/map';
+import { step } from '../src/sim/step';
+import { createWorld, spawnUnit, type Command } from '../src/sim/world';
+import { move, run } from './helpers';
 
 const attack = (unitIds: number[], targetId: number, player = 0): Command => ({ kind: 'attack', player, unitIds, targetId });
 
@@ -171,55 +171,81 @@ describe('orders and guarding', () => {
   });
 });
 
-describe('battle', () => {
-  const play = (seed: number, seconds: number) => {
-    const world = createBattle(seed, basinMap(), CONFIG.battle.small);
-    let drowned = 0;
-    for (let t = 0; t < seconds * 20; t++) {
-      reinforce(world);
-      const orders = t % 20 === 0 ? [...sparringOrders(world, 0), ...sparringOrders(world, 1)] : [];
-      for (const event of step(world, orders)) if (event.kind === 'lost' && event.drowned) drowned++;
-    }
-    return { world, drowned };
+describe('sent at a building', () => {
+  /** Three Bulwarks already at work on an enemy Workshop. */
+  const siege = () => {
+    const world = createWorld(1, flatMap());
+    const shop = addBuilding(world, 1, 'workshop', 40, 19);
+    const group = [0, 1, 2].map((i) => spawnUnit(world, 0, 'bulwark', 36, 19 + i * 1.4));
+    step(world, [attack(group.map(({ id }) => id), shop.id)]);
+    run(world, 6);
+    expect(shop.hp).toBeLessThan(CONFIG.buildings.workshop.hp);
+    return { world, shop, group };
   };
 
-  it('is identical every time from the same seed', () => {
-    expect(JSON.stringify(play(3, 100).world)).toBe(JSON.stringify(play(3, 100).world));
+  it('units turn on whoever is shooting them, then go back to the building', () => {
+    const { world, shop, group } = siege();
+    const lobber = spawnUnit(world, 1, 'lobber', group[0]!.x - 4.5, group[0]!.y);
+    run(world, 8);
+    expect(world.units).not.toContain(lobber);
+    const { hp } = shop;
+    run(world, 5);
+    expect(shop.hp).toBeLessThan(hp);
   });
 
-  it('carries on identically after saving and loading mid-fight', () => {
-    const { world } = play(3, 38);
-    expect(world.units.some((unit) => unit.hp < CONFIG.units[unit.type].hp)).toBe(true);
-    const loaded = JSON.parse(JSON.stringify(world)) as World;
-    run(world, 10);
-    run(loaded, 10);
-    expect(JSON.stringify(loaded)).toBe(JSON.stringify(world));
+  it('a building says when it’s hit, once a tick at most, and when it falls', () => {
+    const { world, shop } = siege();
+    const events = run(world, 3).filter((event) => event.kind === 'struck' || event.kind === 'razed');
+    expect(events.length).toBeGreaterThan(3);
+    expect(events.length).toBeLessThanOrEqual(3 * CONFIG.sim.ticksPerSecond);
+    expect(events[0]).toEqual({ kind: 'struck', owner: 1, type: 'workshop', at: { x: 41.5, y: 20.5 } });
+    shop.hp = 1;
+    expect(run(world, 1).filter((event) => event.kind === 'struck' || event.kind === 'razed')).toEqual([
+      { kind: 'razed', owner: 1, type: 'workshop', at: { x: 41.5, y: 20.5 }, size: 3 },
+    ]);
   });
 
-  it('the sparring partner gets its slow units out of the water in time', () => {
-    const flood = CONFIG.tide.firstFloodSeconds;
-    for (let seed = 1; seed <= 4; seed++) {
-      const { world, drowned } = play(seed, flood + 10);
-      expect(tideAt(world.tick).phase).toBe('flood');
-      expect(drowned).toBe(0);
-      const slow = world.units.filter((unit) => unit.type !== 'skimmer');
-      expect(slow.length).toBeGreaterThan(0);
-      for (const unit of slow) expect(terrainAt(world.map, unit.x, unit.y)).toBe(HIGH);
+  it('they leave Haulers alone', () => {
+    const { world, shop, group } = siege();
+    const hauler = spawnUnit(world, 1, 'hauler', group[0]!.x - 4, group[0]!.y);
+    const { hp } = shop;
+    run(world, 4);
+    expect(hauler.hp).toBe(CONFIG.units.hauler.hp);
+    expect(shop.hp).toBeLessThan(hp);
+  });
+
+  it('a runaway can draw them aside, but never lead them away', () => {
+    const world = createWorld(1, flatMap());
+    const shop = addBuilding(world, 1, 'workshop', 45, 19);
+    const group = [0, 1, 2].map((i) => spawnUnit(world, 0, 'bulwark', 30, 19 + i * 1.4));
+    const bait = spawnUnit(world, 1, 'skimmer', 28, 17);
+    bait.hp = 1e9;
+    step(world, [attack(group.map(({ id }) => id), shop.id)]);
+    const closest = group.map(() => Infinity);
+    let ledBack = 0;
+    for (let t = 0; t < 20 * 55; t++) {
+      // Always just out of reach, always heading home.
+      const { x, y } = group[0]!;
+      step(world, t % 10 ? [] : [{ kind: 'move', player: 1, unitIds: [bait.id], x: Math.max(1, x - 3), y }]);
+      group.forEach((unit, i) => {
+        const gap = gapTo(shop, unit);
+        closest[i] = Math.min(closest[i]!, gap);
+        ledBack = Math.max(ledBack, gap - closest[i]!);
+      });
     }
+    expect(ledBack).toBeGreaterThan(1);
+    expect(ledBack).toBeLessThan(CONFIG.combat.detour + 1);
+    expect(world.buildings).not.toContain(shop);
   });
 
-  it('isn’t over until the last reinforcements have landed', () => {
-    const world = createBattle(1, basinMap(), CONFIG.battle.small);
-    const last = CONFIG.battle.waveSeconds.at(-1)!;
-    world.units = world.units.filter((unit) => unit.owner === 0);
-    setClock(world, last);
-    expect(winner(world, nextWave(world) !== null)).toBeNull();
-    reinforce(world);
-    step(world);
-    expect(nextWave(world)).toBeNull();
-    expect(world.units.some((unit) => unit.owner === 1)).toBe(true);
-    expect(winner(world, false)).toBeNull();
-    world.units = world.units.filter((unit) => unit.owner === 0);
-    expect(winner(world, false)).toBe(0);
+  it('but an order to attack one unit means that unit, whoever else is about', () => {
+    const world = createWorld(1, flatMap());
+    const mine = spawnUnit(world, 0, 'skimmer', 20, 20);
+    const wanted = spawnUnit(world, 1, 'hauler', 30, 20);
+    const nearer = spawnUnit(world, 1, 'lobber', 21.5, 24);
+    step(world, [attack([mine.id], wanted.id)]);
+    run(world, 4);
+    expect(wanted.hp).toBeLessThan(CONFIG.units.hauler.hp);
+    expect(nearer.hp).toBe(CONFIG.units.lobber.hp);
   });
 });

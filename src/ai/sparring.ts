@@ -1,30 +1,78 @@
-import { CONFIG, type UnitType } from '../config';
+import { CONFIG, type BuildingType, type UnitType } from '../config';
+import { nearestSite, obstacleTo, power } from '../sim/buildings';
+import { gapTo, middleOf } from '../sim/footprint';
+import { baseOf } from '../sim/haulers';
 import { HIGH, tileIndex, type GameMap } from '../sim/map';
 import { flowField, travelOf } from '../sim/paths';
 import { tideAt } from '../sim/tide';
-import type { Command, Unit, World } from '../sim/world';
+import type { Building, Command, Point, Unit, World } from '../sim/world';
 
-/** Who each unit would rather fight: the match-ups it wins. */
-const PREY: Partial<Record<UnitType, UnitType>> = { skimmer: 'lobber', lobber: 'bulwark', bulwark: 'skimmer' };
+// A stand-in opponent for milestone 3, not the real AI. It follows a fixed routine: build up, then attack
+// whenever it has enough fighters. Like you, it can only give orders. Milestone 4 replaces it.
 
-/**
- * A stand-in opponent for milestone 2, not the real AI. It goes for you when the ground is dry and gets
- * its slow units out of the way when the tide is due. Like you, it can only give orders.
- * Call it once a second.
- */
+/** The mix of fighters it aims for. */
+const MIX = { skimmer: 3, bulwark: 2, lobber: 2 } as const;
+
+/** Call once a second. */
 export function sparringOrders(world: World, player: number): Command[] {
-  if (world.tick < CONFIG.battle.graceSeconds * CONFIG.sim.ticksPerSecond) return [];
-  const tide = tideAt(world.tick);
-  const mine = world.units.filter((unit) => unit.owner === player);
-  const foes = world.units.filter((unit) => unit.owner !== player);
-  if (foes.length === 0) return [];
+  const base = baseOf(world, player);
+  if (!base) return [];
+  return [...grow(world, player, base), ...fight(world, player, base)];
+}
 
-  // Skimmers are twice as fast. Unless a flood gives them the run of the map, they wait for the heavies.
-  const slow = mine.filter((unit) => unit.type !== 'skimmer');
-  const contact = slow.length === 0 || tide.phase === 'flood' || slow.some((unit) => distanceToNearest(unit, foes) < 11);
+const S = CONFIG.sparring;
+const secondsIn = (world: World) => world.tick / CONFIG.sim.ticksPerSecond;
+
+/** Decide on one thing to buy, and wait until it can pay for it. */
+function grow(world: World, player: number, base: Building): Command[] {
+  if (Math.floor(secondsIn(world)) % S.thinkSeconds !== 0) return [];
+  const buildings = world.buildings.filter(({ owner }) => owner === player);
+  const have = (type: BuildingType) => buildings.filter((building) => building.type === type).length;
+  const onOrder = buildings.flatMap(({ queue }) => queue.map(({ type }) => type));
+  const count = (type: UnitType) =>
+    world.units.filter((unit) => unit.owner === player && unit.type === type).length +
+    onOrder.filter((ordered) => ordered === type).length;
+  const { running, ordered, limit } = power(world, player);
+  const coming = buildings.some(({ type, toBuild }) => type === 'generator' && toBuild > 0);
+
+  const buildAt = (type: BuildingType, dx: number, dy: number): Command[] => {
+    if (obstacleTo(world, player, type)) return [];
+    // Both sides build in the same places, turned upside down.
+    const way = base.left < world.map.width / 2 ? 1 : -1;
+    const middle = middleOf(base);
+    const site = nearestSite(world, player, type, { x: middle.x + dx * way, y: middle.y + dy * way });
+    return site ? [{ kind: 'build', player, type, ...site }] : [];
+  };
+  const make = (type: UnitType): Command[] => (obstacleTo(world, player, type) ? [] : [{ kind: 'make', player, type }]);
+
+  if (have('workshop') === 0) return buildAt('workshop', 0, 6);
+  if (running + ordered >= limit - 2 && limit < CONFIG.economy.maxPower && !coming) return buildAt('generator', -5, 6);
+  if (count('hauler') < Math.min(S.haulers, 5 + secondsIn(world) / 60) && !onOrder.includes('hauler')) return make('hauler');
+  if (have('workshop') < 2 && world.scrap[player]! >= 350) return buildAt('workshop', 6, 6);
+  if (onOrder.length > have('workshop')) return [];
+  const [scarcest] = (Object.keys(MIX) as (keyof typeof MIX)[]).sort((a, b) => count(a) / MIX[a] - count(b) / MIX[b]);
+  return make(scarcest!);
+}
+
+/** Find something for idle fighters to do. How they fight is up to the rules, the same as for your units. */
+function fight(world: World, player: number, base: Building): Command[] {
+  const tide = tideAt(world.tick);
+  const armed = ({ type }: Unit) => CONFIG.units[type].weapon !== null;
+  const fighters = world.units.filter((unit) => unit.owner === player && armed(unit));
+  const foes = world.units.filter((unit) => unit.owner !== player && armed(unit));
+  const theirs = world.buildings.filter(({ owner }) => owner !== player);
+  const ours = world.buildings.filter(({ owner }) => owner === player);
+  const theirBase = theirs.find(({ type }) => type === 'base');
+  if (!theirBase) return [];
+
+  const raiders = foes.filter((foe) => ours.some((building) => gapTo(building, foe) < 9));
+  // Go with a big enough group, whenever the other side is clearly weaker, or once there's nothing left to wait for.
+  const strong = fighters.length >= Math.min(16, S.attackGroup + secondsIn(world) / 60);
+  const spent = world.wrecks.every(({ scrap }) => scrap === 0);
+  const ready = secondsIn(world) >= S.firstAttackSeconds && (strong || spent || fighters.length > foes.length * 2 + 2);
 
   const orders: Command[] = [];
-  for (const unit of mine) {
+  for (const unit of fighters) {
     if (tide.phase !== 'dry' && travelOf(unit.type) === 'ground') {
       const onHigh = world.map.tiles[tileIndex(world.map, unit.x, unit.y)] === HIGH;
       if (!onHigh && unit.order?.kind !== 'move') {
@@ -33,25 +81,25 @@ export function sparringOrders(world: World, player: number): Command[] {
       }
       continue;
     }
-    if (unit.type === 'skimmer' && !contact) continue;
     if (unit.order?.kind === 'attack') continue;
-    const target = choose(unit, foes);
-    orders.push({ kind: 'attack', player, unitIds: [unit.id], targetId: target.id });
+    // Once a group has set off it doesn't turn back: anyone nearer their Base than ours is committed.
+    const committed = gapTo(theirBase, unit) < gapTo(base, unit);
+    const target =
+      raiders.length > 0 && !committed
+        ? closest(raiders, (raider) => Math.hypot(raider.x - unit.x, raider.y - unit.y))
+        : committed || ready
+          ? closest(theirs, (building) => gapTo(building, unit))
+          : null;
+    if (target) orders.push({ kind: 'attack', player, unitIds: [unit.id], targetId: target.id });
   }
   return orders;
 }
 
-const distance = (a: Unit, b: Unit) => Math.hypot(a.x - b.x, a.y - b.y);
-const distanceToNearest = (unit: Unit, foes: readonly Unit[]) => Math.min(...foes.map((foe) => distance(unit, foe)));
-
-/** The nearest enemy, with preferred prey counted as a bit closer than it is. */
-function choose(unit: Unit, foes: readonly Unit[]): Unit {
-  const appeal = (foe: Unit) => distance(unit, foe) - (PREY[unit.type] === foe.type ? 5 : 0);
-  return foes.reduce((best, foe) => (appeal(foe) < appeal(best) ? foe : best));
-}
+const closest = <T>(list: readonly T[], distance: (item: T) => number): T =>
+  list.reduce((best, item) => (distance(item) < distance(best) ? item : best));
 
 /** The closest high ground by dry route, a tile in from the edge so there's room to stand. */
-function nearestShelter(map: GameMap, unit: Unit): { x: number; y: number } | null {
+function nearestShelter(map: GameMap, unit: Unit): Point | null {
   const { cost } = flowField(map, 'ground', false, tileIndex(map, unit.x, unit.y));
   let best = -1;
   for (let tile = 0; tile < map.tiles.length; tile++) {

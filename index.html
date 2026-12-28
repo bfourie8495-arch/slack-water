@@ -13,13 +13,20 @@
 
     <div class="hud">
       <div class="left">
-        <button id="restart" type="button">Restart</button>
-        <button id="size" type="button">60 units</button>
+        <button id="menu" type="button" aria-label="Menu">
+          <svg width="20" height="16" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M2 2h16M2 8h16M2 14h16" /></svg>
+        </button>
+        <span class="stock">Scrap <b id="scrap"></b></span>
+        <span class="stock">Units <b id="units"></b></span>
         <span id="fps" class="readout">– fps</span>
       </div>
       <div class="middle">
         <span id="tide" class="tide" role="status"></span>
-        <span id="wave" class="readout"></span>
+        <div class="below">
+          <button id="alarm" type="button" class="alarm" hidden></button>
+          <span id="risk" class="risk" hidden></span>
+          <span id="note" class="note" role="status" hidden></span>
+        </div>
       </div>
       <div class="right">
         <button id="clear" type="button" aria-label="Clear selection" hidden></button>
@@ -27,10 +34,31 @@
       </div>
     </div>
 
-    <div id="result" class="result" hidden>
+    <div id="bar" class="bar"></div>
+    <div id="plan" class="bar" hidden>
+      <button id="plan-no" type="button">Cancel</button>
+      <span class="readout">Drag it or tap a spot</span>
+      <button id="plan-yes" type="button" class="yes"></button>
+    </div>
+
+    <div id="menu-panel" class="panel" hidden>
+      <h1>Paused</h1>
+      <ul>
+        <li>Tap a Hauler, then a wreck. The richest wrecks are where the tide comes in.</li>
+        <li>Bulwarks stop Skimmers. Skimmers catch Lobbers. Lobbers outrange everything, if guarded.</li>
+        <li>Hold a button in the bottom bar to take back the last one you ordered.</li>
+      </ul>
+      <div class="choices">
+        <button id="resume" type="button" class="yes">Resume</button>
+        <button id="restart" type="button">Restart</button>
+        <button id="crowd" type="button">60-unit test</button>
+      </div>
+    </div>
+
+    <div id="result" class="panel" hidden>
       <h1 id="verdict"></h1>
       <p id="tally"></p>
-      <button id="again" type="button">Play again</button>
+      <button id="again" type="button" class="yes">Play again</button>
     </div>
 
     <div class="turn">

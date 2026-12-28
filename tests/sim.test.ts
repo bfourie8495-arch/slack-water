@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, UNIT_TYPES } from '../src/config';
 import { flatMap } from '../src/sim/map';
-import { createWorld, spawnUnit, step, type World } from '../src/sim/world';
+import { step } from '../src/sim/step';
+import { createWorld, spawnUnit, type World } from '../src/sim/world';
 import { createTrialWorld, move, run } from './helpers';
 
 /** How deep the worst pair of units is overlapping, in tiles. */
