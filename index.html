@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#2d3f45" />
     <title>Slack Water</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d3f45'/%3E%3Cpath d='M28 16 9 7 4 16l5 9z' fill='%23e0452b' stroke='%23fbf4e6' stroke-width='2'/%3E%3C/svg%3E" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -42,7 +43,7 @@
     </div>
 
     <div id="menu-panel" class="panel" hidden>
-      <h1>Paused</h1>
+      <h1 id="paused">Paused</h1>
       <ul>
         <li>Tap a Hauler, then a wreck. The richest wrecks are where the tide comes in.</li>
         <li>Bulwarks in front, Lobbers behind. Skimmers lose straight fights: send them after Haulers.</li>
@@ -51,14 +52,18 @@
       <div class="choices">
         <button id="resume" type="button" class="yes">Resume</button>
         <button id="restart" type="button">Restart</button>
+        <button id="sound" type="button"></button>
+        <button id="install" type="button" hidden>Install</button>
         <button id="crowd" type="button">60-unit test</button>
       </div>
+      <small id="version"></small>
     </div>
 
     <div id="result" class="panel" hidden>
       <h1 id="verdict"></h1>
       <p id="tally"></p>
       <p id="orders"></p>
+      <p id="record"></p>
       <button id="again" type="button" class="yes">Play again</button>
     </div>
 

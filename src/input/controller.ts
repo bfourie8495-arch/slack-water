@@ -38,6 +38,8 @@ export interface Surroundings {
   /** Tell the player something in a few words. */
   say(text: string): void;
   buzz(): void;
+  /** Some of the player's units were just selected. */
+  picked(): void;
 }
 
 const C = CONFIG.controls;
@@ -303,6 +305,7 @@ export class Controller {
   private select(units: readonly ViewUnit[]): void {
     this.selection.clear();
     for (const unit of units) this.selection.add(unit.id);
+    if (units.length > 0) this.around.picked();
   }
 
   private clearBox(): void {

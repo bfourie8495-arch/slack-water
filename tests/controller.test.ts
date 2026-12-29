@@ -55,6 +55,7 @@ beforeEach(() => {
     cutOff: (wreck) => wreck.kind === 'basin',
     say: (text) => said.push(text),
     buzz: () => {},
+    picked: () => {},
   });
 });
 

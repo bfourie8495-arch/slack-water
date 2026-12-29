@@ -1,0 +1,72 @@
+import type { Rival } from './ai/rival';
+import type { World } from './sim/world';
+
+// What the phone remembers between visits. If the browser won't allow it, nothing is remembered and nothing breaks.
+
+const PREFIX = 'slack-water-';
+
+export function recall(name: string): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(PREFIX + name) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+export function remember(name: string, value: unknown): void {
+  try {
+    localStorage.setItem(PREFIX + name, JSON.stringify(value));
+  } catch {
+    // Full or blocked.
+  }
+}
+export function forget(name: string): void {
+  try {
+    localStorage.removeItem(PREFIX + name);
+  } catch {
+    // Blocked.
+  }
+}
+
+// --- The match in progress ---------------------------------------------------------------------
+
+/** Everything needed to carry on later as if you'd never left. */
+export interface Save {
+  world: World;
+  rival: Rival;
+  losses: number[];
+  given: number[];
+  look: { x: number; y: number; zoom: number };
+}
+
+/** Raise this whenever a match gains, loses or renames anything. Older saves are then dropped, not misread. */
+const SHAPE = 1;
+
+export const saveMatch = (save: Save): void => remember('match', { shape: SHAPE, ...save });
+export const dropMatch = (): void => forget('match');
+
+/**
+ * The saved match, if there is one. It's taken off the shelf as it's handed over, so a save that somehow breaks the
+ * game can only do it once.
+ */
+export function takeMatch(): Save | null {
+  const save = recall('match') as (Save & { shape: number }) | null;
+  dropMatch();
+  return save?.shape === SHAPE ? save : null;
+}
+
+// --- How you've done ---------------------------------------------------------------------------
+
+interface Result {
+  won: boolean;
+  seconds: number;
+}
+
+/** Add a finished match, and sum up every one so far. */
+export function recordResult(result: Result): { won: number; lost: number; usualSeconds: number } {
+  const known = recall('results');
+  const results = [...(Array.isArray(known) ? (known as Result[]) : []), result].slice(-100);
+  remember('results', results);
+  const lengths = results.map(({ seconds }) => seconds).sort((a, b) => a - b);
+  const won = results.filter((each) => each.won).length;
+  return { won, lost: results.length - won, usualSeconds: lengths[Math.floor(lengths.length / 2)]! };
+}

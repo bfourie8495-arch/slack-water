@@ -3,7 +3,7 @@
 A real-time strategy game for a phone's browser. The sea has drained away, and rival crews fight over
 the wrecks until the tide comes back. Single player, landscape, no accounts.
 
-**Status:** milestone 4 of 5: an opponent that gathers, builds, raids, attacks and uses the tide.
+**Status:** milestone 5 of 5 under way: sound, saving and offline play are in, balance is next.
 
 ## Run it
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A wreck on the seabed with the tide coming in. The PNGs beside this are drawn from it. -->
+  <defs>
+    <clipPath id="edge"><rect width="512" height="512" rx="104" /></clipPath>
+    <path id="sea" d="M-20 372C60 300 120 356 196 300S330 236 392 196 470 150 540 158V540H-20Z" />
+    <path id="hull" d="M112 178H300C362 178 412 216 434 256C412 296 362 334 300 334H112Q92 334 92 314V198Q92 178 112 178Z" />
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="512" height="512" fill="#dfceb4" />
+    <use href="#sea" fill="#2f8a99" stroke="#e6f4f1" stroke-width="26" />
+    <g transform="rotate(-34 256 256)">
+      <use href="#hull" fill="#c06a32" stroke="#1f2430" stroke-width="24" stroke-linejoin="round" />
+      <path d="M130 222H164V290H130ZM206 222H240V290H206ZM282 222H316V290H282Z" fill="#e39a5c" />
+      <path d="M185 184V328M261 184V328M337 188V324" stroke="#1f2430" stroke-width="14" />
+    </g>
+    <use href="#sea" fill="#2f8a99" opacity="0.5" />
+  </g>
+</svg>

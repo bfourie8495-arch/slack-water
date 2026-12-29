@@ -3,7 +3,7 @@ import { berths, gapTo, middleOf, type Footprint } from './footprint';
 import { findWork } from './haulers';
 import { BUILT, HIGH, isSolid, stamp, tileIndex } from './map';
 import { tileCost, travelOf } from './paths';
-import { spawnUnit, type Building, type Command, type Point, type SimEvent, type World } from './world';
+import { spawnUnit, type Building, type Command, type Point, type SimEvent, type Unit, type World } from './world';
 
 const TICKS = CONFIG.sim.ticksPerSecond;
 const isUnitType = (type: UnitType | BuildingType): type is UnitType => type in CONFIG.units;
@@ -216,12 +216,13 @@ export function runBuildings(world: World, events: SimEvent[]): void {
     if (running >= limit) continue;
     building.queue.shift();
     building.progress = 0;
-    release(world, building, next.type);
+    const { x, y } = release(world, building, next.type);
+    events.push({ kind: 'made', owner: building.owner, type: next.type, at: { x, y } });
   }
 }
 
 /** A new unit comes out on the side facing the middle of the map. Haulers go straight to work. */
-function release(world: World, building: Building, type: UnitType): void {
+function release(world: World, building: Building, type: UnitType): Unit {
   const { radius } = CONFIG.units[type];
   const front = { x: world.map.width / 2, y: world.map.height / 2 };
   const doors = exits(world, building, radius, travelOf(type));
@@ -231,4 +232,5 @@ function release(world: World, building: Building, type: UnitType): void {
   const door = closest(clear.length > 0 ? clear : doors, front) ?? middleOf(building);
   const unit = spawnUnit(world, building.owner, type, door.x, door.y, Math.atan2(front.y - door.y, front.x - door.x));
   if (type === 'hauler') findWork(world, unit);
+  return unit;
 }

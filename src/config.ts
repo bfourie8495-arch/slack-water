@@ -205,6 +205,26 @@ export const CONFIG = {
     alarmMs: 6000,
   },
 
+  sound: {
+    /** Overall loudness. The phone's own volume buttons do the rest. */
+    level: 0.8,
+    /** Things this many tiles past the edge of the screen can't be heard. */
+    earshot: 18,
+    /** How far a sound leans to the side it comes from. 1 is all the way. */
+    stereo: 0.6,
+    /** The same sound again within this time is dropped, so a big fight doesn't turn to mush. */
+    gapMs: 60,
+    /** How much the pitch of a sound on the map varies, so the same gun twice isn't identical. */
+    waver: 0.12,
+    /** The waves, for as long as the tide's in. */
+    sea: 0.16,
+  },
+
+  save: {
+    /** It also saves whenever you leave. This is for when the phone dies. */
+    everySeconds: 15,
+  },
+
   /** The opponent. It has your rules and your prices, and only what's here holds it back. */
   rival: {
     /** It gives one order, then needs this long. Telling a whole group one thing is one order, the same as for you. */

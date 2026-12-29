@@ -120,7 +120,7 @@ export type Command =
   /** Take back the last one ordered, for a full refund. */
   | { kind: 'cancel'; player: number; type: UnitType };
 
-/** What just happened, for drawing and (later) sound. The simulation never reads these back. */
+/** What just happened, for drawing and sound. The simulation never reads these back. */
 export type SimEvent =
   | { kind: 'shot'; owner: number; type: UnitType | BuildingType; from: Point; to: Point }
   | { kind: 'lob'; owner: number; from: Point }
@@ -130,6 +130,7 @@ export type SimEvent =
   | { kind: 'emptied'; wreckId: number }
   | { kind: 'washedUp'; wreckId: number; amount: number }
   | { kind: 'built'; owner: number; type: BuildingType; at: Point }
+  | { kind: 'made'; owner: number; type: UnitType; at: Point }
   | { kind: 'struck'; owner: number; type: BuildingType; at: Point }
   | { kind: 'razed'; owner: number; type: BuildingType; at: Point; size: number };
 

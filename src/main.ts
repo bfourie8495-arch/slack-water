@@ -4,9 +4,11 @@ import { CONFIG } from './config';
 import { Controller, type View, type ViewUnit } from './input/controller';
 import { Gestures } from './input/gestures';
 import { FixedStep } from './loop';
+import { fetchNewest, offerInstall, VERSION } from './offline';
 import { Camera } from './render/camera';
 import { Effects } from './render/effects';
 import { Renderer } from './render/renderer';
+import { dropMatch, recall, recordResult, remember, saveMatch, takeMatch } from './save';
 import { canPlace, nearestSite, obstacleTo, openGround, power } from './sim/buildings';
 import { isDrowning } from './sim/combat';
 import { baseOf, cutOff } from './sim/haulers';
@@ -16,6 +18,8 @@ import { angleDelta } from './sim/movement';
 import { step } from './sim/step';
 import { tideAt, type Tide } from './sim/tide';
 import type { Command, Point, SimEvent, Unit } from './sim/world';
+import { hear, Mixer } from './sound/mixer';
+import type { SoundName } from './sound/sounds';
 
 const PLAYER = 0;
 const RIVAL = 1;
@@ -57,14 +61,24 @@ function raise(text: string, at: Point): void {
   if (now < alarm.until + CONFIG.render.alarmMs || camera.sees(at.x, at.y, 0)) return;
   alarm = { text: `${text}. Tap to look`, at, until: now + CONFIG.render.alarmMs };
   navigator.vibrate?.([40, 40, 40]);
+  mixer.play('alarm');
 }
+/** Say why not, with a sound to match. */
+const refuse = (text: string) => {
+  say(text);
+  mixer.play('refuse');
+};
 
 const camera = new Camera();
 const effects = new Effects();
+const mixer = new Mixer(recall('sound-off') === true);
 const renderer = new Renderer(canvas, camera);
 const controller = new Controller(PLAYER, camera, {
   view: () => view,
-  issue: (command) => commands.push(command),
+  issue: (command) => {
+    commands.push(command);
+    mixer.play(command.kind === 'attack' ? 'charge' : command.kind === 'build' ? 'buy' : 'send');
+  },
   site: (type, near) => nearestSite(world, PLAYER, type, near),
   cutOff: (wreck) => {
     const base = baseOf(world, PLAYER);
@@ -72,6 +86,7 @@ const controller = new Controller(PLAYER, camera, {
   },
   say,
   buzz: () => navigator.vibrate?.(12),
+  picked: () => mixer.play('pick'),
 });
 const gestures = new Gestures((intent) => controller.handle(intent));
 
@@ -82,21 +97,54 @@ function tick(): void {
   const events = step(world, orders);
   commands = [];
   effects.add(events.filter((event) => event.kind !== 'banked' || event.owner === PLAYER), performance.now());
-  for (const event of events) report(event);
-  // Was the tick just played the first of the warning?
-  if (tideAt(world.tick - 1).phase === 'warning' && tideAt(world.tick - 2).phase === 'dry') {
-    navigator.vibrate?.([70, 60, 70]);
-    const sheltering = world.units.some(
-      ({ owner, order }) => owner === PLAYER && order?.kind === 'gather' && order.stage === 'shelter',
-    );
-    if (sheltering) say('Haulers are heading home. Some wrecks are safe in a flood');
+  for (const event of events) {
+    voice(event);
+    report(event);
   }
+  const [was, now] = [tideAt(world.tick - 2).phase, tideAt(world.tick - 1).phase];
+  if (now !== was) turnOfTide(now);
   if (outcome === null) {
     outcome = winner(world);
     if (outcome !== null) showResult();
   }
 }
 const clock = new FixedStep(tick);
+
+function turnOfTide(phase: Tide['phase']): void {
+  mixer.play(phase === 'dry' ? 'ebb' : phase);
+  if (phase !== 'warning') return;
+  navigator.vibrate?.([70, 60, 70]);
+  const sheltering = world.units.some(
+    ({ owner, order }) => owner === PLAYER && order?.kind === 'gather' && order.stage === 'shelter',
+  );
+  if (sheltering) say('Haulers are heading home. Some wrecks are safe in a flood');
+}
+
+/** What each thing that happens sounds like from here. */
+function voice(event: SimEvent): void {
+  const at = (name: SoundName, place: Point) => mixer.play(name, hear(camera, place));
+  switch (event.kind) {
+    case 'shot':
+      // Lobbers have a sound for the throw and another for the landing. Haulers aren't armed.
+      if (event.type === 'skimmer' || event.type === 'bulwark' || event.type === 'base') at(event.type, event.from);
+      return;
+    case 'lob':
+      return at('lob', event.from);
+    case 'blast':
+      return at('blast', event.at);
+    case 'lost':
+      return at(event.drowned ? 'drowned' : 'wrecked', event.at);
+    case 'razed':
+      return at('razed', event.at);
+    case 'banked':
+    case 'built':
+    case 'made':
+      if (event.owner === PLAYER) at(event.kind, event.at);
+      return;
+    case 'washedUp':
+      return mixer.play('washedUp');
+  }
+}
 
 /** Put into words anything you'd want to know about even if you were looking the other way. */
 function report(event: SimEvent): void {
@@ -128,8 +176,21 @@ function report(event: SimEvent): void {
   }
 }
 
+/** Put the match away, to carry on from later. Never the speed test, and nothing once it's been won or lost. */
+function keepMatch(): void {
+  if (!running || leaving || crowd || outcome !== null) return;
+  saveMatch({ world, rival, losses, given, look: { x: camera.x, y: camera.y, zoom: camera.zoom } });
+}
+
+function openMenu(): void {
+  byId('paused').textContent = `Paused at ${clockFace(world.tick / TICKS)}`;
+  menuPanel.hidden = false;
+  keepMatch();
+}
+
 function restart(): void {
   round++;
+  dropMatch();
   world = crowd ? createCrowd(newSeed()) : createMatch(newSeed());
   rival = createRival(RIVAL, newSeed());
   outcome = null;
@@ -150,6 +211,13 @@ function showResult(): void {
   byId('verdict').textContent = outcome === PLAYER ? 'You won' : outcome === RIVAL ? 'You lost' : 'Nobody left';
   byId('tally').textContent = `${clockFace(world.tick / TICKS)} played. You lost ${losses[PLAYER]} units, they lost ${losses[RIVAL]}`;
   byId('orders').textContent = `You gave ${given[PLAYER]} orders, they gave ${given[RIVAL]}`;
+  byId('record').textContent = '';
+  if (!crowd) {
+    dropMatch();
+    const { won, lost, usualSeconds } = recordResult({ won: outcome === PLAYER, seconds: world.tick / TICKS });
+    byId('record').textContent = `So far: won ${won}, lost ${lost}. A usual match is ${clockFace(usualSeconds)}`;
+  }
+  mixer.play(outcome === PLAYER ? 'won' : 'lost');
   controller.cancelPlan();
   resultPanel.hidden = false;
 }
@@ -201,8 +269,9 @@ document.addEventListener('gesturestart', (event) => event.preventDefault());
 /** Buy a unit, or start choosing where a building goes. */
 function buy(item: Item): void {
   const obstacle = obstacleTo(world, PLAYER, item);
-  if (obstacle) return say(explain(world, PLAYER, item, obstacle));
+  if (obstacle) return refuse(explain(world, PLAYER, item, obstacle));
   if (item === 'base') return;
+  mixer.play('buy');
   if (item === 'workshop' || item === 'generator') controller.startPlan(item);
   else commands.push({ kind: 'make', player: PLAYER, type: item });
 }
@@ -210,9 +279,10 @@ function buy(item: Item): void {
 function takeBack(item: Item): void {
   if (item === 'base' || item === 'workshop' || item === 'generator') return buy(item);
   const waiting = world.buildings.some(({ owner, queue }) => owner === PLAYER && queue.some(({ type }) => type === item));
-  if (!waiting) return say(`No ${NAMES[item]} on order to take back`);
+  if (!waiting) return refuse(`No ${NAMES[item]} on order to take back`);
   commands.push({ kind: 'cancel', player: PLAYER, type: item });
   navigator.vibrate?.(12);
+  mixer.play('undo');
   say(`${NAMES[item]} cancelled and refunded`);
 }
 
@@ -220,10 +290,10 @@ function confirmPlan(): void {
   const { plan } = controller;
   if (!plan) return;
   const obstacle = obstacleTo(world, PLAYER, plan.type);
-  if (obstacle) return say(explain(world, PLAYER, plan.type, obstacle));
+  if (obstacle) return refuse(explain(world, PLAYER, plan.type, obstacle));
   if (canPlace(world, PLAYER, plan.type, plan.left, plan.top)) return controller.confirmPlan();
   controller.cancelPlan();
-  say('You can’t build there any more');
+  refuse('You can’t build there any more');
 }
 
 const bar = new BuildBar(byId('bar'), buy, takeBack);
@@ -234,7 +304,7 @@ pressable(byId<HTMLButtonElement>('alarm'), () => {
   camera.centreOn(alarm.at.x, alarm.at.y);
   alarm.until = performance.now();
 });
-byId('menu').addEventListener('click', () => (menuPanel.hidden = false));
+byId('menu').addEventListener('click', openMenu);
 byId('resume').addEventListener('click', () => (menuPanel.hidden = true));
 byId('restart').addEventListener('click', restart);
 byId('again').addEventListener('click', restart);
@@ -243,6 +313,19 @@ crowdButton.addEventListener('click', () => {
   crowdButton.textContent = crowd ? 'Normal match' : '60-unit test';
   restart();
 });
+
+const soundButton = byId<HTMLButtonElement>('sound');
+const nameSoundButton = () => (soundButton.textContent = `Sound: ${mixer.isOff ? 'off' : 'on'}`);
+soundButton.addEventListener('click', () => {
+  mixer.setOff(!mixer.isOff);
+  remember('sound-off', mixer.isOff);
+  nameSoundButton();
+});
+nameSoundButton();
+for (const touch of ['pointerup', 'click', 'keydown'] as const) document.addEventListener(touch, () => mixer.wake(), true);
+
+offerInstall(byId<HTMLButtonElement>('install'));
+byId('version').textContent = `Version ${VERSION}`;
 
 async function goFullScreen(): Promise<void> {
   try {
@@ -255,9 +338,13 @@ async function goFullScreen(): Promise<void> {
   }
 }
 const fullButtons = [byId<HTMLButtonElement>('full'), byId<HTMLButtonElement>('turn-full')];
+/** True for the installed game too, which opens that way. */
+const isFull = window.matchMedia('(display-mode: fullscreen)');
 const showFullButtons = () => {
-  for (const button of fullButtons) button.hidden = !document.fullscreenEnabled || document.fullscreenElement !== null;
+  const hidden = !document.fullscreenEnabled || document.fullscreenElement !== null || isFull.matches;
+  for (const button of fullButtons) button.hidden = hidden;
 };
+isFull.addEventListener('change', showFullButtons);
 for (const button of fullButtons) button.addEventListener('click', () => void goFullScreen());
 document.addEventListener('fullscreenchange', showFullButtons);
 showFullButtons();
@@ -309,8 +396,20 @@ function showReadouts(tide: Tide, now: number): void {
 const resize = () => renderer.resize(window.innerWidth, window.innerHeight);
 window.addEventListener('resize', resize);
 resize();
-camera.centreOn(...STARTS[PLAYER]!);
-say('Your Haulers are at work. Build a Workshop to make fighters');
+/** Set once a frame has been drawn. A match that can't be drawn mustn't be saved, or it would come straight back. */
+let running = false;
+/** Set on the way out to a newer version. Nothing is saved after this. */
+let leaving = false;
+const saved = takeMatch();
+if (saved) {
+  ({ world, rival, losses, given } = saved);
+  camera.zoom = saved.look.zoom;
+  camera.centreOn(saved.look.x, saved.look.y);
+  openMenu();
+} else {
+  camera.centreOn(...STARTS[PLAYER]!);
+  say('Your Haulers are at work. Build a Workshop to make fighters');
+}
 
 /** Hold the clock whenever a panel covers the game. Upright, that's the one asking you to turn your phone. */
 const upright = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
@@ -340,6 +439,9 @@ function frame(now: number): void {
   controller.update(Math.min(elapsed, 50));
   const alpha = clock.advance(paused() ? 0 : elapsed);
   const tide = tideAt(world.tick);
+  mixer.setPaused(upright.matches || !menuPanel.hidden);
+  mixer.setFlooded(tide.phase === 'flood' && outcome === null);
+  mixer.update(now);
   const { shells, buildings, wrecks } = world;
   view = { units: world.units.map((unit) => blend(unit, alpha, tide.phase === 'flood')), buildings, wrecks };
   controller.prune();
@@ -365,9 +467,40 @@ function frame(now: number): void {
     setText('fps', `${fps} fps, slowest ${Math.round(meter.slowest)} ms`);
     Object.assign(meter, { since: now, frames: 0, slowest: 0 });
   }
+  if (!running) {
+    running = true;
+    keepMatch();
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// --- Leaving and coming back -------------------------------------------------------------------
+
+setInterval(() => {
+  if (!paused()) keepMatch();
+}, CONFIG.save.everySeconds * 1000);
+
+/** If there's a newer version and nothing is going on, swap to it now. Otherwise it's there for next time. */
+async function update(): Promise<void> {
+  const [arrival] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  if (!(await fetchNewest()) || arrival?.type === 'reload') return;
+  const untouched = given[PLAYER] === 0;
+  if (!paused() && !untouched) return;
+  keepMatch();
+  leaving = true;
+  // A match you've done nothing in isn't worth coming back to.
+  if (untouched) dropMatch();
+  location.reload();
+}
+void update();
+
+// Leaving in the middle of a match, even for a phone call, pauses it and puts it away.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') return void update();
+  if (outcome === null) openMenu();
+  mixer.setPaused(true);
+});
 
 // For automated browser checks. Only there when the address ends in ?debug.
 if (debug) {
