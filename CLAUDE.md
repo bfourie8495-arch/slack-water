@@ -37,5 +37,7 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 3. Economy, buildings and production. **Done.** "Looks really good", won twice in about 13 minutes.
 4. AI that gathers, builds, attacks and reacts to the tide, under the same rules as the player. **Done.** "Looking really
    good", one win each.
-5. Balance, sound, save and resume, then installable offline use. **Built, awaiting phone feedback.** The questions that
-   matter: how do the sounds feel, and how long do real matches run (it's on the result screen)?
+5. Balance, sound, save and resume, then installable offline use. **Done.** "It's working nicely", won twice, in 13:07
+   and 8:11.
+
+v1 is complete. Anything more comes from LATER.md, and only once the player has chosen it.

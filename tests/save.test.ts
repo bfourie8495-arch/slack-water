@@ -74,4 +74,9 @@ describe('your results', () => {
     recordResult({ won: false, seconds: 1500 });
     expect(recordResult({ won: true, seconds: 640 })).toEqual({ won: 2, lost: 1, usualSeconds: 700 });
   });
+
+  it('go halfway between the middle two when there are two of them', () => {
+    recordResult({ won: true, seconds: 787 });
+    expect(recordResult({ won: true, seconds: 491 }).usualSeconds).toBe(639);
+  });
 });

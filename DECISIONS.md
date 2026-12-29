@@ -271,3 +271,8 @@ player's side, which only happens in simulations. Mirroring how ties are broken 
 careful 8, solid 13, good 12.
 
 **Speed.** With 60 units fighting on a machine slowed 4x, sound adds under 1 ms to a frame.
+
+**Phone result:** "It's working nicely". Two wins out of two on the running count, in 13:07 and 8:11. The sounds weren't
+mentioned. The frame counter read 60 with a slowest frame of 17 ms, against 120 and 9 ms in milestone 1. That's what a
+phone capped at 60 looks like, but also what it looks like if each frame takes slightly too long for 120. Find out
+which before raising the number of units.

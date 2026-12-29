@@ -68,5 +68,8 @@ export function recordResult(result: Result): { won: number; lost: number; usual
   remember('results', results);
   const lengths = results.map(({ seconds }) => seconds).sort((a, b) => a - b);
   const won = results.filter((each) => each.won).length;
-  return { won, lost: results.length - won, usualSeconds: lengths[Math.floor(lengths.length / 2)]! };
+  // The middle one, or halfway between the middle two. Picking one of the two would call the longer of two matches usual.
+  const middle = (lengths.length - 1) / 2;
+  const usualSeconds = (lengths[Math.floor(middle)]! + lengths[Math.ceil(middle)]!) / 2;
+  return { won, lost: results.length - won, usualSeconds };
 }
