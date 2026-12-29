@@ -3,8 +3,9 @@ import { CONFIG, type UnitType } from '../src/config';
 import { addBuilding } from '../src/sim/buildings';
 import { gapTo } from '../src/sim/footprint';
 import { flatMap, parseMap } from '../src/sim/map';
+import { nextRandom } from '../src/sim/rng';
 import { step } from '../src/sim/step';
-import { createWorld, spawnUnit, type Command } from '../src/sim/world';
+import { createWorld, spawnUnit, type Command, type World } from '../src/sim/world';
 import { move, run } from './helpers';
 
 const attack = (unitIds: number[], targetId: number, player = 0): Command => ({ kind: 'attack', player, unitIds, targetId });
@@ -14,8 +15,15 @@ function duel(left: UnitType[], right: UnitType[], apart: number): [number, numb
   const world = createWorld(1, flatMap());
   left.forEach((type, i) => spawnUnit(world, 0, type, 32 - apart / 2, 14 + i * 1.5));
   right.forEach((type, i) => spawnUnit(world, 1, type, 32 + apart / 2, 14 + i * 1.5, Math.PI));
-  const count = (owner: number) => world.units.filter((unit) => unit.owner === owner).length;
-  for (let t = 0; t < 20 * 120 && count(0) > 0 && count(1) > 0; t++) {
+  fightItOut(world);
+  return [count(world, 0), count(world, 1)];
+}
+
+const count = (world: World, player: number) => world.units.filter(({ owner }) => owner === player).length;
+
+/** Everyone goes for whoever is nearest, until one side is gone. */
+function fightItOut(world: World): void {
+  for (let t = 0; t < 20 * 120 && count(world, 0) > 0 && count(world, 1) > 0; t++) {
     const orders = world.units.flatMap((unit) => {
       if (unit.order) return [];
       const foes = world.units.filter((other) => other.owner !== unit.owner);
@@ -24,9 +32,33 @@ function duel(left: UnitType[], right: UnitType[], apart: number): [number, numb
     });
     step(world, orders);
   }
-  return [count(0), count(1)];
 }
 const four = (type: UnitType) => new Array<UnitType>(4).fill(type);
+
+type Army = Partial<Record<UnitType, number>>;
+const cost = (army: Army) => Object.entries(army).reduce((sum, [type, count]) => sum + CONFIG.units[type as UnitType].cost * count, 0);
+
+/** How many of 16 battles the first army wins, from slightly different starts. Lobbers line up behind the rest. */
+function wins(ours: Army, theirs: Army): number {
+  let won = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const world = createWorld(seed, flatMap());
+    const [us, them] = seed % 2 ? [0, 1] : [1, 0];
+    for (const [owner, army] of [[us, ours], [them, theirs]] as const) {
+      const side = owner === 0 ? -1 : 1;
+      for (const [type, count] of Object.entries(army) as [UnitType, number][]) {
+        for (let i = 0; i < count; i++) {
+          const back = 6 + (type === 'lobber' ? 2.5 : 0) + Math.floor(i / 6) * 1.5;
+          const y = 16 + (i % 6) * 1.5 + nextRandom(world.rng) * 0.4;
+          spawnUnit(world, owner, type, 32 + side * back + nextRandom(world.rng) * 0.4, y, owner === 0 ? 0 : Math.PI);
+        }
+      }
+    }
+    fightItOut(world);
+    if (world.units.some(({ owner }) => owner === us)) won++;
+  }
+  return won;
+}
 
 describe('what beats what', () => {
   it('Skimmers beat Lobbers', () => {
@@ -47,6 +79,18 @@ describe('what beats what', () => {
     run(world, 60);
     expect(world.units.every((unit) => unit.owner === 0)).toBe(true);
   });
+  it('no one kind of unit is the answer to everything: for the same scrap, a mixed army holds its own', () => {
+    const mixed: Army = { bulwark: 4, lobber: 4 };
+    const bulwarks: Army = { bulwark: 8 };
+    expect(cost(mixed)).toBeLessThanOrEqual(cost(bulwarks));
+    const won = wins(mixed, bulwarks);
+    expect(won).toBeGreaterThanOrEqual(4);
+    expect(won).toBeLessThanOrEqual(12);
+    // Lobbers still need somebody in front of them, and Skimmers are what they need it for.
+    expect(wins({ lobber: 11 }, { bulwark: 10 })).toBe(0);
+    expect(wins({ skimmer: 10 }, { lobber: 6 })).toBe(16);
+  });
+
   it('is even when both sides are the same', () => {
     for (const type of ['skimmer', 'bulwark'] as const) {
       const [left, right] = duel(four(type), four(type), 10);

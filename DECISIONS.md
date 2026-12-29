@@ -218,5 +218,56 @@ a beginner won 3 of 20, and a strong one won 17 of 20. Scripts aren't people: ph
 **For milestone 5:**
 - Matches still run about 12 minutes, not 10.
 - Skimmers lose every straight fight, so they're only good for raids.
-- The player's side banks about 94 less scrap by 6:00 (3%), all of it from the second flood on. It stays with the side
-  when the two opponents swap dice, so it's in the rules or the map. It doesn't show in results: 42 wins to 39.
+- When the opponent plays itself, the player's side banks 3% less scrap by 6:00. Settled in milestone 5: it isn't in the
+  map or the rules.
+
+**Phone result:** "Looking really good". One win each, which is the even contest it was tuned for, as far as two matches
+can show. How long they took wasn't mentioned.
+
+## Milestone 5: sound, saving, offline and balance
+
+**A save is the match itself, written out as JSON.** It's saved on leaving, on pausing and every 15 seconds, and costs
+half a millisecond. Leaving, even for a phone call, also pauses.
+Why: the world has been plain data since milestone 1, and so is the opponent's memory. Rejected: saving the seed and the
+orders and replaying them. Any change to the balance would replay a different match.
+
+**A save is taken off the shelf as it's loaded, and only put back once a frame has been drawn.**
+Why: a save that breaks the game would otherwise break it again at every launch, with no way out. Saves also carry a
+number (`SHAPE`), so one from a version that kept matches differently is dropped, not misread.
+
+**Every sound is a short list of numbers: pitch, length, loudness.** One function plays them all.
+Twenty guns in the same moment play as one, at the volume of the nearest. Things off screen fade with distance.
+Anything meant to feel heavy also has a part above 400 Hz, because phone speakers can't make much below that.
+They were published without anyone having listened to them: only loudness, length and clipping were checked.
+Rejected: music. It wasn't asked for, and it would hide the sounds that tell you something.
+
+**The game keeps its own copy on the phone, and the service worker only hands it out.**
+Why: all the deciding is in `src/offline.ts`, where it's type-checked, and `public/sw.js` never needs to change. A new
+copy is complete before the old one goes, so a lost signal halfway can't leave half a game.
+It opens from that copy every time and looks for a newer version afterwards. If there is one and you haven't started
+playing, it swaps straight away. Otherwise it's there next time.
+Rejected: a plugin, which would be another dependency. Checking the network first, which means waiting on a bad signal
+at every launch.
+
+**The result screen counts wins, losses and the usual length.** This wasn't asked for.
+Why: balance needs real matches, and one screenshot now shows all of them.
+
+**Lobbers hit harder: 36 a shell, up from 22.**
+Why: spending the same scrap on nothing but Bulwarks beat Bulwarks with Lobbers behind in 23 battles of 24, so the
+game's own advice was wrong. At 36 it's about even, Lobbers alone still lose to a charge, and Skimmers still beat them
+every time, which gives Skimmers something to hunt. The difficulty of whole matches didn't move.
+Rejected: a stronger Skimmer. It already beats Lobbers. What was missing was a reason to build Lobbers.
+
+**Match length was left alone.** A cautious script takes about 13 minutes. Better ones take 10.
+Tried, 20 matches each: Base health down to 3,200, its gun down from 12 to 6, 500 scrap to start with, loads up by a
+quarter and by half. None clearly shortened the middle match, and the fastest hauling made it longer, because both
+sides fill up to 30 units and stand off. Real matches count for more, and the phone now records them.
+
+**The 3% scrap gap isn't in the map or the rules.** With the same Haulers and nobody interfering, both sides bank
+exactly the same: 540 each in the dry, 200 each in a flood. It comes from choices the opponent makes when it plays the
+player's side, which only happens in simulations. Mirroring how ties are broken didn't change it, so that was undone.
+
+**What the simulations say.** 96 matches on the final version, all finished: does nothing 0 of 16, beginner 1, casual 10,
+careful 8, solid 13, good 12.
+
+**Speed.** With 60 units fighting on a machine slowed 4x, sound adds under 1 ms to a frame.

@@ -57,7 +57,7 @@ export const CONFIG = {
       sight: 9,
       leash: 5,
       weapon: {
-        damage: 22,
+        damage: 36, // at 22, spending the same on nothing but Bulwarks beat every mixed army (there's a test)
         range: 8.5,
         minRange: 4, // can't hit anything closer than this: must exceed a Skimmer's range
         reload: 2.4,

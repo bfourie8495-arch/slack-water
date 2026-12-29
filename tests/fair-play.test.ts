@@ -101,8 +101,8 @@ describe('the rival', () => {
 
   it('attacks at most once for each tide, and never with more than the wave it’s allowed', () => {
     let attacks = 0;
-    // In the second of these it also marches during a flood, by the high road.
-    for (const seed of [7, 22]) {
+    // As many matches as it takes to see enough attacks, so a change to the balance doesn't empty this test.
+    for (let seed = 1; attacks < 5 && seed <= 8; seed++) {
       const spells = new Set<number>();
       let was: Rival['mission'] = null;
       duel(720, seed, (world, { mission }) => {

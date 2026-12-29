@@ -261,10 +261,11 @@ describe('making units', () => {
     expect(world.scrap[0]).toBe(1000 - cost);
     for (let i = 1; i < buildSeconds * TICKS - 1; i++) step(world);
     expect(world.units).toHaveLength(1);
-    step(world);
+    const events = step(world);
     expect(world.units).toHaveLength(2);
     const unit = world.units[1]!;
     expect(unit).toMatchObject({ type, owner: 0 });
+    expect(events).toContainEqual({ kind: 'made', type, owner: 0, at: { x: unit.x, y: unit.y } });
     expect(gapTo(maker, unit)).toBeGreaterThanOrEqual(radius);
     expect(gapTo(maker, unit)).toBeLessThan(1.5);
     expect(unit.order?.kind).toBe(type === 'hauler' ? 'gather' : undefined);

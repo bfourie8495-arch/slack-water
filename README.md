@@ -3,7 +3,7 @@
 A real-time strategy game for a phone's browser. The sea has drained away, and rival crews fight over
 the wrecks until the tide comes back. Single player, landscape, no accounts.
 
-**Status:** milestone 5 of 5 under way: sound, saving and offline play are in, balance is next.
+**Status:** all five milestones are built. It installs to the home screen and plays without a signal.
 
 ## Run it
 
@@ -24,6 +24,9 @@ Every push to `main` runs the tests and publishes to GitHub Pages.
 | `src/input/` | Finger events to intents (`gestures.ts`), intents to selections and orders (`controller.ts`). |
 | `src/render/` | Reads the world and draws it. Never changes it. |
 | `src/bar.ts` | The buttons for buying things. |
+| `src/sound/` | Every sound as data (`sounds.ts`), how to play one (`synth.ts`) and what's worth playing (`mixer.ts`). |
+| `src/save.ts` | What the phone remembers: the match in progress, your results, sound on or off. |
+| `src/offline.ts` | Keeps a copy of the game on the phone. `public/sw.js` hands it out. |
 | `src/loop.ts` | Turns uneven frames into steady simulation ticks. |
 | `src/main.ts` | Joins it all together: buttons, readouts, messages and the frame loop. |
 

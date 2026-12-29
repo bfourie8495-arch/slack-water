@@ -1,6 +1,6 @@
 # Slack Water: working notes
 
-Original single-player RTS for Android Chrome, landscape, two thumbs. Personal use, offline by milestone 5.
+Original single-player RTS for Android Chrome, landscape, two thumbs. Personal use, and it plays offline.
 
 ## Rules
 - Don't copy names, factions, units, art, UI, maps, story or music from any existing game. All art is drawn in
@@ -13,6 +13,8 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
   per map, so an edited map would leave stale routes.
 - Balance changes are measured, not guessed: play a few dozen matches in a script before and after.
 - 20 ticks a second, seeded random numbers, interpolated rendering. World state stays plain JSON.
+- Anything added to, removed from or renamed in `World` or `Rival` means raising `SHAPE` in `src/save.ts`.
+- The icons in `public/` are drawn from `icon.svg`. Redraw the PNGs if it changes.
 - Flow-field pathfinding, recalculated when the tide or buildings change.
 - Target 60fps with 60 units on a mid-range phone.
 - Touch targets at least 44px. Nothing important in the bottom corners.
@@ -33,7 +35,7 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 1. Controls only: 20 units, empty map. **Done.** 120fps on the target phone.
 2. Combat between two groups, plus the tide. **Done.** "Looking great".
 3. Economy, buildings and production. **Done.** "Looks really good", won twice in about 13 minutes.
-4. AI that gathers, builds, attacks and reacts to the tide, under the same rules as the player. **Built, awaiting phone
-   feedback.** The question that matters: is it a fair contest? Still unanswered from milestone 3: can they run a base
-   and a fight at the same time with two thumbs?
-5. Balance, sound, save and resume, then installable offline use.
+4. AI that gathers, builds, attacks and reacts to the tide, under the same rules as the player. **Done.** "Looking really
+   good", one win each.
+5. Balance, sound, save and resume, then installable offline use. **Built, awaiting phone feedback.** The questions that
+   matter: how do the sounds feel, and how long do real matches run (it's on the result screen)?
