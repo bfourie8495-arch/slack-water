@@ -11,9 +11,11 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 - All stats and timings go in `src/config.ts`.
 - A building or wreck changes the world by making a new map (`stamp`), never by editing one: route tables are kept
   per map, so an edited map would leave stale routes.
-- Balance changes are measured, not guessed: play a few dozen matches in a script before and after.
+- Balance changes are measured, not guessed: play a few dozen matches in a script before and after, and compare armies
+  at the size of a real battle, about 1,900 scrap a side. A rule for the opponent that doesn't earn its place comes out.
 - 20 ticks a second, seeded random numbers, interpolated rendering. World state stays plain JSON.
-- Anything added to, removed from or renamed in `World` or `Rival` means raising `SHAPE` in `src/save.ts`.
+- Anything added to, removed from or renamed in `World` or `Rival` means raising `SHAPE` in `src/save.ts`. If
+  `takeMatch()` can fill the gap in an older save, let it: nobody should lose a match to an update.
 - The icons in `public/` are drawn from `icon.svg`. Redraw the PNGs if it changes.
 - Flow-field pathfinding, recalculated when the tide or buildings change.
 - Target 60fps with 60 units on a mid-range phone.
@@ -41,3 +43,5 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
    and 8:11.
 
 v1 is complete. Anything more comes from LATER.md, and only once the player has chosen it.
+
+Since then, asked for by the player: a stronger opponent with four plans. **Published, waiting for feedback.**

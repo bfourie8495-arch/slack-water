@@ -42,6 +42,16 @@ describe('a saved match', () => {
     expect(takeMatch()).toBeNull();
   });
 
+  it('still opens if it’s from before the opponent had plans', () => {
+    const { rival, ...rest } = fresh();
+    const { plan: _, ...before } = rival;
+    remember('match', { shape: 1, ...rest, rival: before });
+    const match = takeMatch()!;
+    expect(match.rival).toEqual({ ...before, plan: 'siege' });
+    for (let tick = 0; tick < 60 * CONFIG.sim.ticksPerSecond; tick++) step(match.world, rivalOrders(match.rival, match.world));
+    expect(match.world.units.length).toBeGreaterThan(rest.world.units.length);
+  });
+
   it('is dropped if it’s from a version that kept matches differently', () => {
     remember('match', { shape: 0, ...fresh() });
     expect(takeMatch()).toBeNull();

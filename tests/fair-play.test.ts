@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRival, rivalOrders, type Rival } from '../src/ai/rival';
+import { createRival, planAt, rivalOrders, type Rival } from '../src/ai/rival';
 import { CONFIG } from '../src/config';
 import { power } from '../src/sim/buildings';
 import { baseOf } from '../src/sim/haulers';
@@ -105,13 +105,15 @@ describe('the rival', () => {
     for (let seed = 1; attacks < 5 && seed <= 8; seed++) {
       const spells = new Set<number>();
       let was: Rival['mission'] = null;
-      duel(720, seed, (world, { mission }) => {
+      duel(720, seed, (world, rival) => {
+        const { mission } = rival;
         if (mission?.kind === 'attack' && was?.kind !== 'attack') {
           const seconds = world.tick / TICKS;
           const spell = Math.floor((seconds - CONFIG.tide.firstFloodSeconds) / CONFIG.tide.cycleSeconds);
-          expect(seconds).toBeGreaterThanOrEqual(R.firstAttackSeconds);
+          const plan = planAt(rival, seconds);
+          expect(seconds).toBeGreaterThanOrEqual(plan.firstAttack);
           expect(spells.has(spell)).toBe(false);
-          expect(mission.party.length).toBeLessThanOrEqual(R.wave.first + ((seconds - R.firstAttackSeconds) / 60) * R.wave.perMinute);
+          expect(mission.party.length).toBeLessThanOrEqual(plan.wave + ((seconds - plan.firstAttack) / 60) * R.wavePerMinute);
           spells.add(spell);
           attacks++;
         }

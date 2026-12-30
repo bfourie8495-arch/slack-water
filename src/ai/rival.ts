@@ -1,6 +1,6 @@
 import { CONFIG } from '../config';
 import { createRng, nextRandom, type Rng } from '../sim/rng';
-import type { Command, World } from '../sim/world';
+import type { Command, Point, World } from '../sim/world';
 import { escapeTide, leadArmy } from './army';
 import { avoidDanger, runBase } from './economy';
 import { survey } from './sight';
@@ -14,18 +14,26 @@ export interface Mission {
   party: number[];
   /** The Haulers you had when a raid set out. It goes home happy once a few of them are gone. */
   quarry?: number[];
+  /** Where those Haulers were working. If they've all just gone home, the raiders wait there, up to this tick. */
+  ambush?: Point & { until: number };
+  /** Coming round the back: where the slow ones gather before they turn on your Base. */
+  via?: Point | null;
 }
+
+export type PlanName = keyof typeof CONFIG.rival.plans;
 
 /** What it has to remember between looks. Plain data, so it saves along with the match. */
 export interface Rival {
   player: number;
+  /** What it has in mind for this match. */
+  plan: PlanName;
   /** The tick it can next give an order. */
   readyAt: number;
   /** Orders given so far. Its attention swings between the army and the base. */
   orders: number;
   /** Its own dice: it must never touch the world's. */
   rng: Rng;
-  /** From 0, eager, to 1, patient. New each match, so there's no timetable to learn. */
+  /** From 0, eager, to 1, patient. New each match, so there's no timetable to learn, whatever the plan. */
   patience: number;
   /** One at a time, however well it's doing. */
   mission: Mission | null;
@@ -37,9 +45,19 @@ export interface Rival {
   shunned: Record<number, number>;
 }
 
-export function createRival(player: number, seed: number): Rival {
+/** `last` is what it did in the match before, so it never does the same twice running. */
+export function createRival(player: number, seed: number, last?: PlanName): Rival {
   const rng = createRng(seed);
-  return { player, readyAt: 0, orders: 0, rng, patience: nextRandom(rng), mission: null, raidAfter: 0, attackAfter: 0, shunned: {} };
+  const patience = nextRandom(rng);
+  const plans = (Object.keys(CONFIG.rival.plans) as PlanName[]).filter((name) => name !== last);
+  const plan = plans[Math.floor(nextRandom(rng) * plans.length)]!;
+  return { player, plan, readyAt: 0, orders: 0, rng, patience, mission: null, raidAfter: 0, attackAfter: 0, shunned: {} };
+}
+
+/** What it's working to by now. */
+export function planAt({ plan }: Rival, seconds: number) {
+  const { plans } = CONFIG.rival;
+  return plans[seconds < plans[plan].lasts ? plan : plans[plan].then];
 }
 
 /** Call every tick. Mostly it's still busy with its last order and nothing comes back. */

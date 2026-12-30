@@ -257,6 +257,7 @@ Why: spending the same scrap on nothing but Bulwarks beat Bulwarks with Lobbers 
 game's own advice was wrong. At 36 it's about even, Lobbers alone still lose to a charge, and Skimmers still beat them
 every time, which gives Skimmers something to hunt. The difficulty of whole matches didn't move.
 Rejected: a stronger Skimmer. It already beats Lobbers. What was missing was a reason to build Lobbers.
+**This turned out to be half wrong.** See "Bulwarks and Lobbers together beat everything" below.
 
 **Match length was left alone.** A cautious script takes about 13 minutes. Better ones take 10.
 Tried, 20 matches each: Base health down to 3,200, its gun down from 12 to 6, 500 scrap to start with, loads up by a
@@ -276,3 +277,60 @@ careful 8, solid 13, good 12.
 mentioned. The frame counter read 60 with a slowest frame of 17 ms, against 120 and 9 ms in milestone 1. That's what a
 phone capped at 60 looks like, but also what it looks like if each frame takes slightly too long for 120. Find out
 which before raising the number of units.
+
+## After v1: a stronger opponent
+
+Asked for after two wins out of two: "Opponent was a bit weak, but also just very basic strategies".
+
+**It has four plans, picks one for each match, and never the same one twice running.** Strike early, raid your Haulers,
+shell your Base, or save up for one huge army. A plan sets how many Haulers it runs, what it builds, when it first
+comes, how many it brings, and how often it comes round the outside instead of through the middle. Two of them are
+only openings, and turn into the siege.
+Why: with one plan, whatever beat it last time beat it every time. The result screen says which plan it was, so there's
+something to learn to spot. Rejected: announcing it at the start, which does the scouting for you.
+
+**It fights as one army.** Slow units go in together. Skimmers wait for the lines to meet, then go round them to the
+Lobbers. When it's weaker it waits behind its Base, so you have to come past the gun. It only sets out if it could
+about match your army in the open. Watching the old one lose showed why: it attacked at hopeless odds, trickled in a
+few at a time, and sent slow units after Haulers.
+
+**It wins on plans, not on speed.** It now takes 5 seconds between orders, up from 3.5.
+At 3 seconds it was far too strong: the two weaker scripts won 1 match in 32 between them.
+
+**Raiders keep clear of armies, and wait if nobody's home.** Half of all raids were coming back with nothing. They set
+out if there was no army within 5 tiles of their road, then turned back if one came within 10. Both now say 5. If all
+your Haulers have just gone home, they wait at the wreck.
+
+**Bulwarks and Lobbers together beat everything, a mistake made in milestone 5.** Raising Lobbers to 36 was tested with
+8 or 9 a side. A blast catches more units the bigger the battle, so at real sizes nothing of the same cost could stop
+them. Now a blast is smaller (0.6 tiles, was 1) and Skimmers hit harder (8, was 5). In a big battle, Lobbers behind a
+wall still beat a bare wall, Skimmers going round the wall at least match them, and the bare wall holds its own against
+that. The test now fights at about 1,900 scrap a side.
+The price: in a small fight, up to about eight a side, nothing but Bulwarks wins again. Lobbers pay off once there's a
+crowd to hit.
+Rejected: less damage from Lobbers instead. Even at 26 a shell, Lobbers behind a wall won 7 big battles of 12 against
+the best answer to them, because it's the blast that grows with the battle.
+
+**Units sent after one enemy go on to the next of the same kind nearby.** This is for both sides.
+Why: hunting six Lobbers took six orders, which is what made Skimmers so hard to use well.
+
+**Four rules for the opponent were built, measured and thrown out.**
+- Building whatever beats your army. It lost more with it: the scripts won 50 of 96, against 39 without. The answer
+  arrives too late, and leaves it with a lopsided army.
+- Going out to meet Lobbers before they get into range. No difference: 50 of 96 both ways.
+- No more Skimmers once it's short of room. No difference: 29 of 64 with it, 27 without.
+- Holding Skimmers back on the march. With 5 seconds between orders, the slow ones have enough of a start already.
+
+**What the simulations say.** 112 matches against each version. All of them finished.
+
+| Script | Won against v1 | Won against this |
+| --- | --- | --- |
+| Does nothing | 0 of 16 | 0 of 16 |
+| Beginner | 5 of 16 | 0 of 16 |
+| Casual | 10 of 16 | 2 of 16 |
+| Careful | 9 of 16 | 2 of 16 |
+| Solid | 15 of 16 | 14 of 16 |
+| Good | 13 of 16 | 9 of 16 |
+| Good, mostly Lobbers | 16 of 16 | 10 of 16 |
+
+Scripts don't learn, and a person does. If it's now too hard, `secondsPerOrder` is the setting to change.

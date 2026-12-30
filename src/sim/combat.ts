@@ -1,4 +1,4 @@
-import { CONFIG } from '../config';
+import { CONFIG, type UnitType } from '../config';
 import { removeBuilding } from './buildings';
 import { berths, gapTo, middleOf, nearestPart } from './footprint';
 import { haul, unload } from './haulers';
@@ -61,7 +61,7 @@ export function applyAttack(world: World, command: Command & { kind: 'attack' })
   const wanted = new Set(command.unitIds);
   for (const unit of world.units) {
     if (!wanted.has(unit.id) || unit.owner !== command.player || !CONFIG.units[unit.type].weapon) continue;
-    unit.order = { kind: 'attack', targetId: target.id };
+    unit.order = { kind: 'attack', targetId: target.id, against: isBuilding(target) ? null : target.type };
     unit.targetId = null;
     unit.post = { x: unit.x, y: unit.y };
   }
@@ -87,8 +87,9 @@ export function decide(world: World, flooded: boolean, events: SimEvent[]): void
     }
     if (order?.kind === 'attack') {
       unit.waiting = false;
-      const target = byId.get(order.targetId);
+      const target = byId.get(order.targetId) ?? anotherLike(world, unit, order.against);
       if (target) {
+        order.targetId = target.id;
         close(world, unit, (isBuilding(target) && threatOnTheWay(world, unit, target, byId, flooded)) || target, flooded);
         continue;
       }
@@ -98,6 +99,12 @@ export function decide(world: World, flooded: boolean, events: SimEvent[]): void
     }
     guard(world, unit, byId, flooded);
   }
+}
+
+/** Another of the same kind close by, so going after somebody's Lobbers or Haulers takes one order, not one each. */
+function anotherLike(world: World, unit: Unit, type: UnitType | null): Target | null {
+  if (!type) return null;
+  return nearest(world, unit, (other) => other.type === type && reachTo(unit, other) <= CONFIG.combat.carryOn);
 }
 
 /** Get within range, then hold. A Lobber whose target is too close stays put, which is its weakness. */

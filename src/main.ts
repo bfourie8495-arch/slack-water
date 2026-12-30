@@ -1,4 +1,4 @@
-import { createRival, rivalOrders } from './ai/rival';
+import { createRival, rivalOrders, type PlanName } from './ai/rival';
 import { BuildBar, explain, NAMES, pressable, type Item } from './bar';
 import { CONFIG } from './config';
 import { Controller, type View, type ViewUnit } from './input/controller';
@@ -192,7 +192,7 @@ function restart(): void {
   round++;
   dropMatch();
   world = crowd ? createCrowd(newSeed()) : createMatch(newSeed());
-  rival = createRival(RIVAL, newSeed());
+  rival = createRival(RIVAL, newSeed(), rival.plan);
   outcome = null;
   losses = [0, 0];
   given = [0, 0];
@@ -207,10 +207,18 @@ function restart(): void {
   say('Your Haulers are at work. Build a Workshop to make fighters');
 }
 
+/** Told once it's over, so the next one is easier to spot. */
+const THEIR_PLAN: Record<PlanName, string> = {
+  rush: 'strike early',
+  raid: 'raid your Haulers',
+  siege: 'shell your Base',
+  hoard: 'one huge army',
+};
+
 function showResult(): void {
   byId('verdict').textContent = outcome === PLAYER ? 'You won' : outcome === RIVAL ? 'You lost' : 'Nobody left';
   byId('tally').textContent = `${clockFace(world.tick / TICKS)} played. You lost ${losses[PLAYER]} units, they lost ${losses[RIVAL]}`;
-  byId('orders').textContent = `You gave ${given[PLAYER]} orders, they gave ${given[RIVAL]}`;
+  byId('orders').textContent = `Their plan: ${THEIR_PLAN[rival.plan]}. Orders: you ${given[PLAYER]}, them ${given[RIVAL]}`;
   byId('record').textContent = '';
   if (!crowd) {
     dropMatch();

@@ -64,6 +64,12 @@ export const STARTS: readonly Point[] = [
   [52, 11],
 ];
 
+/** The far corners of the two causeways: the way round the back, for either side. */
+export const BACK_ROADS: readonly { x: number; y: number }[] = [
+  { x: 12, y: 5.5 },
+  { x: 52, y: 34.5 },
+];
+
 /** The top left corner of each wreck. Each has a twin on the other side, except the one in the middle. */
 export const WRECK_SITES: readonly { kind: WreckKind; left: number; top: number }[] = [
   { kind: 'home', left: 2, top: 28 },

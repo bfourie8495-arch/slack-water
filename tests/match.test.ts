@@ -87,7 +87,7 @@ describe('a whole match', () => {
     const match = deal(seed, [1]);
     play(match, 15 * 60);
     expect(winner(match.world)).toBe(1);
-    expect(match.world.tick / TICKS).toBeGreaterThan(CONFIG.rival.firstAttackSeconds);
+    expect(match.world.tick / TICKS).toBeGreaterThan(150);
   });
 
   it.each([1, 2])('comes to an end when the rival plays itself (%i)', (seed) => {

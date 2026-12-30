@@ -65,7 +65,7 @@ export function createCrowd(seed: number): World {
   }
   // Both armies set off for the other's Base, and meet in the middle.
   for (const unit of world.units) {
-    if (unit.type !== 'hauler') unit.order = { kind: 'attack', targetId: baseOf(world, 1 - unit.owner)!.id };
+    if (unit.type !== 'hauler') unit.order = { kind: 'attack', targetId: baseOf(world, 1 - unit.owner)!.id, against: null };
   }
   return world;
 }

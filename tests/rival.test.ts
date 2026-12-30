@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createRival, rivalOrders, type Rival } from '../src/ai/rival';
+import { createRival, planAt, rivalOrders, type PlanName, type Rival } from '../src/ai/rival';
 import { CONFIG, type UnitType } from '../src/config';
-import { HIGH, terrainAt } from '../src/sim/map';
+import { BACK_ROADS, HIGH, terrainAt } from '../src/sim/map';
 import { createMatch } from '../src/sim/match';
 import { step } from '../src/sim/step';
 import { tideAt } from '../src/sim/tide';
@@ -13,6 +13,8 @@ import { setClock } from './helpers';
 const TICKS = CONFIG.sim.ticksPerSecond;
 const R = CONFIG.rival;
 const { warningSeconds: WARNING, floodSeconds: LENGTH, cycleSeconds: CYCLE } = CONFIG.tide;
+/** Long enough for it to get round to something: the order it's busy with, one for the army, one for the base. */
+const NOTICE = R.secondsPerOrder * 3;
 /** When the second and third floods begin. */
 const [SECOND, THIRD] = [1, 2].map((n) => CONFIG.tide.firstFloodSeconds + n * CYCLE) as [number, number];
 
@@ -21,6 +23,7 @@ let rival: Rival;
 beforeEach(() => {
   world = createMatch(1);
   rival = createRival(1, 1);
+  rival.plan = 'siege';
 });
 
 const crew = (owner: number) => world.units.filter((unit) => unit.owner === owner && unit.type === 'hauler');
@@ -49,6 +52,53 @@ function play(seconds: number, each?: (orders: Command[]) => void): SimEvent[] {
   return events;
 }
 
+describe('the rival’s plan', () => {
+  const PLANS = Object.keys(R.plans) as PlanName[];
+
+  it('can be any of them, and is never the same twice running', () => {
+    const seeds = Array.from({ length: 60 }, (_, seed) => seed);
+    expect(new Set(seeds.map((seed) => createRival(1, seed).plan))).toEqual(new Set(PLANS));
+    for (const last of PLANS) {
+      const next = new Set(seeds.map((seed) => createRival(1, seed, last).plan));
+      expect(next).toEqual(new Set(PLANS.filter((name) => name !== last)));
+    }
+  });
+
+  it('is only an opening: it moves on to something that can win', () => {
+    for (const name of PLANS) {
+      rival.plan = name;
+      expect(planAt(rival, 0)).toBe(R.plans[name]);
+      expect(planAt(rival, 3600).lasts).toBe(Infinity);
+      expect(planAt(rival, 3600).firstAttack).toBeLessThan(600);
+    }
+  });
+
+  it('shows in what it builds, and in when it comes', () => {
+    /** The first eight fighters it makes, how many Haulers it wants, and when it first sets out for your Base. */
+    const opening = (plan: PlanName) => {
+      world = createMatch(3);
+      rival = createRival(1, 3);
+      rival.plan = plan;
+      const made: UnitType[] = [];
+      let setOut = Infinity;
+      play(240, ([order]) => {
+        if (order?.kind === 'make') made.push(order.type);
+        if (rival.mission?.kind === 'attack') setOut = Math.min(setOut, world.tick / TICKS);
+      });
+      const fighters = made.filter((type) => type !== 'hauler').slice(0, 8);
+      const count = (wanted: UnitType) => fighters.filter((type) => type === wanted).length;
+      return { skimmers: count('skimmer'), lobbers: count('lobber'), haulers: made.length - made.filter((type) => type !== 'hauler').length, setOut };
+    };
+    const [rush, raid, siege, hoard] = [opening('rush'), opening('raid'), opening('siege'), opening('hoard')];
+    expect(rush.setOut).toBeLessThan(220);
+    expect(Math.min(raid.setOut, siege.setOut, hoard.setOut)).toBe(Infinity);
+    expect(raid.skimmers).toBeGreaterThanOrEqual(4);
+    expect(Math.max(rush.skimmers, siege.skimmers, hoard.skimmers)).toBeLessThan(raid.skimmers);
+    expect(siege.lobbers).toBeGreaterThan(Math.max(rush.lobbers, raid.lobbers));
+    expect(hoard.haulers).toBeGreaterThan(rush.haulers);
+  });
+});
+
 describe('the rival’s Haulers', () => {
   it('clear the safe wreck by the Base before they go looking for better', () => {
     const home = wreckAt('home', 'right');
@@ -76,14 +126,14 @@ describe('the rival and the tide', () => {
     setClock(world, SECOND - 60);
     play(30);
     expect(crew(1).every(worksAt(basin))).toBe(true);
-    // The warning, and a few seconds to notice it.
-    play(20);
+    // The warning, and time to notice it.
+    play(30 - WARNING + NOTICE);
     expect(tideAt(world.tick).phase).toBe('warning');
     expect(crew(1).every(worksAt(causeway))).toBe(true);
-    const during = play(LENGTH + 5);
+    const during = play(LENGTH + WARNING - NOTICE);
     expect(during.filter((event) => event.kind === 'lost')).toEqual([]);
     expect(during.filter((event) => event.kind === 'banked' && event.owner === 1).length).toBeGreaterThan(3);
-    play(15);
+    play(NOTICE);
     expect(tideAt(world.tick).phase).toBe('dry');
     expect(crew(1).every(worksAt(basin))).toBe(true);
   });
@@ -169,12 +219,13 @@ describe('the rival’s judgement', () => {
     const events = play(50);
     const taken = events.filter((event) => event.kind === 'lost' && event.owner === 0 && event.type === 'hauler').length;
     expect(taken).toBeGreaterThanOrEqual(1);
-    expect(taken).toBeLessThanOrEqual(R.raidToll + 2);
+    // Half of your ten at the very most. It wants two, but the order to come home takes a few seconds.
+    expect(taken).toBeLessThanOrEqual(5);
     expect(rival.mission).toBeNull();
     expect(world.units.filter(({ owner, type }) => owner === 1 && type === 'skimmer').every(({ x }) => x > 44)).toBe(true);
   });
 
-  it('holds its Skimmers back on the march, so everyone arrives together', () => {
+  it('sends the slow ones off first, so everyone arrives together', () => {
     const wave = [...garrison(5), ...muster(1, 'skimmer', 4, 53, 17)];
     // Nobody at home to stop them, so all that's timed is the walk.
     world.units = world.units.filter((unit) => unit.owner === 1);
@@ -185,7 +236,45 @@ describe('the rival’s judgement', () => {
       for (const { type, x, y } of wave) if (Math.hypot(x - base.left - 2, y - base.top - 2) < 12 && !arrived.has(type)) arrived.set(type, world.tick / TICKS);
     });
     expect([...arrived.keys()].sort()).toEqual(['bulwark', 'skimmer']);
-    expect(Math.abs(arrived.get('bulwark')! - arrived.get('skimmer')!)).toBeLessThan(8);
+    const late = arrived.get('skimmer')! - arrived.get('bulwark')!;
+    // Never out in front. Behind is fine, by as long as it takes to be told.
+    expect(late).toBeGreaterThan(-1);
+    expect(late).toBeLessThan(R.secondsPerOrder * 1.5);
+  });
+
+  it('waits behind its Base when it’s outnumbered, so you have to come past the gun, and in front when it isn’t', () => {
+    const base = world.buildings.find(({ owner }) => owner === 1)!;
+    const guards = garrison(4);
+    setClock(world, dry);
+    const army = muster(0, 'bulwark', 12, 6, 8);
+    const isBehind = ({ x, y }: Unit) => x > base.left + 2 && y < base.top + 2;
+    play(15);
+    expect(guards.every(isBehind)).toBe(true);
+    world.units = world.units.filter((unit) => !army.includes(unit));
+    rival.attackAfter = Infinity;
+    play(15);
+    expect(guards.some(isBehind)).toBe(false);
+  });
+
+  it('goes in all together, and its Skimmers go round your front to the Lobbers once the lines have met', () => {
+    const [front, back] = [muster(0, 'bulwark', 4, 42, 15), muster(0, 'lobber', 4, 37, 16)];
+    garrison(8);
+    muster(1, 'skimmer', 6, 53, 17);
+    setClock(world, dry);
+    const typeOf = (id: number) => world.units.find((unit) => unit.id === id)?.type;
+    const sent: { by: UnitType | undefined; count: number; at: UnitType | undefined; gap: number }[] = [];
+    play(14, ([order]) => {
+      if (order?.kind !== 'attack') return;
+      const ours = world.units.filter(({ owner, type }) => owner === 1 && type === 'bulwark');
+      const gap = Math.min(...ours.flatMap((a) => [...front, ...back].filter(({ hp }) => hp > 0).map((b) => Math.hypot(a.x - b.x, a.y - b.y))));
+      sent.push({ by: typeOf(order.unitIds[0]!), count: order.unitIds.length, at: typeOf(order.targetId), gap });
+    });
+    const [first] = sent;
+    expect(first).toMatchObject({ by: 'bulwark', at: 'bulwark' });
+    expect(first!.count).toBeGreaterThanOrEqual(8);
+    const skimmers = sent.filter(({ by }) => by === 'skimmer');
+    expect(skimmers.length).toBeGreaterThan(0);
+    expect(skimmers.every(({ at, gap }) => at === 'lobber' && gap < R.contact + 1)).toBe(true);
   });
 
   it('won’t throw a few guards at an army out in the open, and takes its Haulers elsewhere', () => {
@@ -210,12 +299,93 @@ describe('the rival’s judgement', () => {
     const basin = wreckAt('basin', 'right');
     // Neither is at a wreck. They stand between the wrecks and the Base.
     const army = [...muster(0, 'bulwark', 8, 45, 16), ...muster(0, 'bulwark', 8, 40, 5)];
-    play(12);
-    expect(crew(1).length).toBeGreaterThanOrEqual(3);
+    play(NOTICE);
+    expect(crew(1).length).toBeGreaterThanOrEqual(2);
     expect(crew(1).every(({ x, order }) => x > 48 && order?.kind !== 'gather')).toBe(true);
     world.units = world.units.filter((unit) => !army.includes(unit));
     play(R.shunSeconds + 6);
     expect(crew(1).every(worksAt(basin))).toBe(true);
+  });
+
+  it('doesn’t run a raid past an army, but goes once a road is clear', () => {
+    const raiders = muster(1, 'skimmer', 4, 49, 14);
+    sendCrew(0, wreckAt('causeway', 'left'));
+    setClock(world, dry);
+    // Across both the ways they could go, and too far off to be guarding the Haulers.
+    const wall = [...muster(0, 'bulwark', 6, 31, 25), ...muster(0, 'bulwark', 6, 41, 27)];
+    // Long enough for your Haulers to go to and fro a few times while it's looking.
+    play(45, () => expect(rival.mission?.kind).not.toBe('raid'));
+    expect(raiders.every(({ x }) => x > 44)).toBe(true);
+    world.units = world.units.filter((unit) => !wall.includes(unit));
+    let went = false;
+    play(25, () => (went ||= rival.mission?.kind === 'raid'));
+    expect(went).toBe(true);
+  });
+
+  describe('once a raid is out', () => {
+    const wait = 20;
+    /** Four Skimmers most of the way to a wreck where nobody happens to be. */
+    const raid = () => {
+      const wreck = wreckAt('causeway', 'left');
+      const spot = { x: wreck.left - 1, y: wreck.top + 1 };
+      const party = muster(1, 'skimmer', 4, 36, 30);
+      setClock(world, dry);
+      rival.mission = { kind: 'raid', party: party.map(({ id }) => id), quarry: [], ambush: { ...spot, until: world.tick + wait * TICKS } };
+      return { party, spot };
+    };
+
+    it('waits at the wreck for your Haulers to come back out, but not for ever', () => {
+      const { party, spot } = raid();
+      play(wait - 2);
+      expect(party.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) < 4)).toBe(true);
+      play(wait);
+      expect(party.every(({ x }) => x > 40)).toBe(true);
+    });
+
+    it('leaves a Hauler that has got home, and goes for one that’s still out', () => {
+      const { party } = raid();
+      const [home, out] = [spawnUnit(world, 0, 'hauler', 14, 25), spawnUnit(world, 0, 'hauler', 28, 33)];
+      step(world, [{ kind: 'attack', player: 1, unitIds: party.map(({ id }) => id), targetId: home.id }]);
+      expect(rivalOrders(rival, world)).toMatchObject([{ kind: 'attack', targetId: out.id }]);
+    });
+
+    it.each([
+      ['carries on past an army it can keep clear of', R.wideBerth + 2, 'raid'],
+      ['turns back from one that’s right on top of it', R.wideBerth - 2, 'retreat'],
+    ])('%s', (_, distance, kind) => {
+      const { party } = raid();
+      const middle = party.reduce((sum, { x }) => sum + x, 0) / party.length;
+      for (let i = 0; i < 6; i++) spawnUnit(world, 0, 'bulwark', middle + (i - 2.5) * 0.4, 30 - distance);
+      rivalOrders(rival, world);
+      expect(rival.mission?.kind).toBe(kind);
+    });
+  });
+
+  it('comes round the back some of the time, and still gets there', () => {
+    const army = garrison(8, 4);
+    setClock(world, THIRD + LENGTH + 5);
+    play(4);
+    expect(rival.mission?.kind).toBe('attack');
+    const [corner] = BACK_ROADS;
+    rival.mission!.via = corner!;
+    const base = world.buildings.find(({ owner }) => owner === 0)!;
+    let [toCorner, toBase] = [Infinity, Infinity];
+    play(75, () => {
+      for (const { x, y, hp } of army) {
+        if (hp <= 0) continue;
+        toCorner = Math.min(toCorner, Math.hypot(x - corner!.x, y - corner!.y));
+        if (rival.mission?.via === null) toBase = Math.min(toBase, Math.hypot(x - base.left - 2, y - base.top - 2));
+      }
+    });
+    expect(toCorner).toBeLessThan(3);
+    expect(toBase).toBeLessThan(12);
+  });
+
+  it('won’t take on an army it can’t beat in the open, even with your Base wide open', () => {
+    garrison(6, 3);
+    muster(0, 'bulwark', 14, 6, 6);
+    setClock(world, THIRD + LENGTH + 5);
+    play(40, () => expect(rival.mission?.kind).not.toBe('attack'));
   });
 
   it('pulls back from a fight it’s losing', () => {
@@ -231,7 +401,7 @@ describe('the rival’s judgement', () => {
   it('leaves your Base alone until you’ve had time to build something, however strong it is', () => {
     garrison(8, 4);
     setClock(world, 150);
-    play(R.firstAttackSeconds - 151, () => expect(rival.mission?.kind).not.toBe('attack'));
+    play(R.plans.siege.firstAttack - 151, () => expect(rival.mission?.kind).not.toBe('attack'));
     play(12);
     expect(rival.mission?.kind).toBe('attack');
   });

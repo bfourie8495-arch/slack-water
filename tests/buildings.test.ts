@@ -217,12 +217,13 @@ describe('attacking a building', () => {
     const world = yard();
     const own = addBuilding(world, 0, 'generator', 24, 22);
     const target = addBuilding(world, 1, 'generator', 24, 18);
-    const bystander = spawnUnit(world, 1, 'bulwark', 23.3, 18.6);
+    // Right beside where the shell lands. A fighter there would be shot at first, and this is about the blast.
+    const bystander = spawnUnit(world, 1, 'hauler', 23.4, 19);
     const lobber = spawnUnit(world, 0, 'lobber', 17, 19);
     step(world, [attack(lobber.id, target.id)]);
     run(world, 6);
     expect(target.hp).toBeLessThan(CONFIG.buildings.generator.hp);
-    expect(bystander.hp).toBeLessThan(CONFIG.units.bulwark.hp);
+    expect(bystander.hp).toBeLessThan(CONFIG.units.hauler.hp);
     expect(own.hp).toBe(CONFIG.buildings.generator.hp);
   });
 

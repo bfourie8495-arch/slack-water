@@ -122,6 +122,20 @@ export function tripTime({ world: { map }, tide }: Scene, unit: Unit, goal: Unit
   return seconds;
 }
 
+/** Every third step of a unit's way to somewhere, for seeing who it would run into. */
+export function roadFor({ world: { map }, tide }: Scene, unit: Unit, goal: Point): Point[] {
+  const travel = travelOf(unit.type);
+  const flooded = tide.phase === 'flood';
+  const end = landmark(map, travel, flooded, goal);
+  const { next } = flowField(map, travel, flooded, end);
+  const road: Point[] = [];
+  let tile = tileIndex(map, unit.x, unit.y);
+  for (let step = 0; tile !== -1 && !isSolid(map.tiles[tile]!); step++, tile = next[tile]!) {
+    if (step % 3 === 0) road.push({ x: (tile % map.width) + 0.5, y: Math.floor(tile / map.width) + 0.5 });
+  }
+  return road;
+}
+
 /** The last high ground on the short way from one Base to the other: a doorstep to gather on. */
 export function doorstep({ world: { map }, base, theirBase }: Scene): Point {
   const goal = middleOf(theirBase);

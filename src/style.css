@@ -259,6 +259,9 @@ button:focus-visible {
   display: grid;
   justify-items: center;
   gap: 14px;
+  /* Placed from the middle, it would otherwise get only half the screen and wrap its lines. */
+  width: max-content;
+  max-width: calc(100% - 24px);
   max-height: calc(100% - 12px);
   padding: 18px 32px;
   overflow: auto;

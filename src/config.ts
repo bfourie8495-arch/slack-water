@@ -41,7 +41,7 @@ export const CONFIG = {
       braces: false,
       sight: 7,
       leash: 9,
-      weapon: { damage: 5, range: 1.6, minRange: 0, reload: 0.5, setUp: 0, shell: null },
+      weapon: { damage: 8, range: 1.6, minRange: 0, reload: 0.5, setUp: 0, shell: null },
     },
     lobber: {
       cost: 100,
@@ -62,7 +62,8 @@ export const CONFIG = {
         minRange: 4, // can't hit anything closer than this: must exceed a Skimmer's range
         reload: 2.4,
         setUp: 0.7, // must stand still this long before firing
-        shell: { speed: 7, blast: 1 }, // lands where the target was, so moving units can dodge
+        // Lands where the target was, so moving units can dodge. At a blast of 1, twenty Lobbers beat twenty of anything.
+        shell: { speed: 7, blast: 0.6 },
       },
     },
     bulwark: {
@@ -131,6 +132,8 @@ export const CONFIG = {
     postSlack: 1,
     /** Units sent at a building will leave their way by this much to deal with someone armed. */
     detour: 4,
+    /** With their target gone, units go on to another of the same kind if it's this close. */
+    carryOn: 7,
   },
 
   tide: {
@@ -227,24 +230,48 @@ export const CONFIG = {
 
   /** The opponent. It has your rules and your prices, and only what's here holds it back. */
   rival: {
+    /**
+     * What it might have in mind. It picks one for each match, so the answer to the last one may not work again.
+     * `haulers` is how many it wants and `army` what it's made of, by head. It attacks once it has `nerve` times the
+     * strength of your army and your Base's gun together, but not before `firstAttack` seconds, and with at most
+     * `wave` fighters, plus one more every so often. `backRoad` is how often an attack comes round the outside.
+     * A raid goes home after `toll` Haulers, and the next waits `rest` seconds.
+     * The plan is only for the opening: after `lasts` seconds it moves on to `then`.
+     */
+    plans: {
+      /** One hard push in the second dry spell. Hold it off and it's behind, because it paid for it in Haulers. */
+      rush: {
+        haulers: 6, army: { bulwark: 5, lobber: 3, skimmer: 2 }, firstAttack: 140, wave: 7, nerve: 0.35, backRoad: 0.25,
+        raid: { toll: 2, rest: 60 }, lasts: 225, then: 'siege',
+      },
+      /** Skimmers after your Haulers, again and again. A Bulwark or two beside them spoils it. */
+      raid: {
+        haulers: 8, army: { bulwark: 3, lobber: 1, skimmer: 6 }, firstAttack: 330, wave: 9, nerve: 0.5, backRoad: 0.5,
+        raid: { toll: 3, rest: 25 }, lasts: 270, then: 'siege',
+      },
+      /** Bulwarks in front of a row of Lobbers, which outrange your gun. Skimmers in among them settle it. */
+      siege: {
+        haulers: 7, army: { bulwark: 4, lobber: 5, skimmer: 1 }, firstAttack: 315, wave: 11, nerve: 0.4, backRoad: 0.35,
+        raid: { toll: 2, rest: 60 }, lasts: Infinity, then: 'siege',
+      },
+      /** Haulers first, then the biggest army. It's weak for a long while, so don't leave it in peace. */
+      hoard: {
+        haulers: 8, army: { bulwark: 4, lobber: 3, skimmer: 3 }, firstAttack: 495, wave: 18, nerve: 0.5, backRoad: 0.35,
+        raid: { toll: 2, rest: 60 }, lasts: Infinity, then: 'hoard',
+      },
+    },
     /** It gives one order, then needs this long. Telling a whole group one thing is one order, the same as for you. */
-    secondsPerOrder: 3.5,
+    secondsPerOrder: 5,
     /** With nothing to do, it looks again this often. */
     lookSeconds: 1,
-    /** No attack before this. It falls between the first two floods, once you've had time to build something. */
-    firstAttackSeconds: 315,
-    /** The most fighters it sends at once: this many at first, then more for every minute after that. */
-    wave: { first: 7, perMinute: 1.5 },
-    /** How many Haulers it wants. */
-    haulers: { eager: 5, patient: 6.5 },
+    /** Every wave can be this much bigger for each minute since its first attack. */
+    wavePerMinute: 1.5,
     /** It adds a Generator when there's room for only this many more units... */
     powerSpare: 3,
     /** ...and a second Workshop once it has this much scrap lying idle. */
     scrapSpare: 350,
-    /** What its army is made of, by head. */
-    army: { bulwark: 4, lobber: 3, skimmer: 3 },
-    /** How strong it wants to be before attacking, as a share of your army and your Base's gun together. */
-    nerve: { eager: 0.3, patient: 0.45, atWorst: 0.7 },
+    /** Its nerve is never the same twice: up to this much more or less. It drops to `atWorst` as the scrap runs out. */
+    nerve: { swing: 0.15, atWorst: 0.7 },
     /** It pulls back once it's weaker than this share of what it's facing. */
     giveUp: 0.45,
     /** It starts nothing while this share of its own strength is over on its side of the map. */
@@ -256,10 +283,16 @@ export const CONFIG = {
     /** Skimmers needed for a raid, and how much stronger than the Haulers' guards they must be. */
     raidParty: 3,
     raidOdds: 1.3,
-    /** A raid goes home after this many Haulers: a sting, not a knockout. */
-    raidToll: 2,
-    /** Time between raids, so it isn't one long nuisance. */
-    raidRestSeconds: 60,
+    /** With nobody to chase, they wait at the wreck until they've been out this long. */
+    raidSeconds: 35,
+    /** On the way there they keep this far from anyone stronger. */
+    wideBerth: 5,
+    /** Its slow units have met your front at this distance: time for the Skimmers to go round it. */
+    contact: 4,
+    /** Out on an attack, it stops to fight anyone in the way worth at least this share of its own strength. */
+    skirmish: 0.25,
+    /** It won't set out unless it's this many times as strong as your army. */
+    fieldOdds: 0.9,
     /** Slow units go forward at least this many at a time. */
     marchTogether: 3,
     /** Anyone this close to its buildings, or to a wreck it's working, is trouble. */

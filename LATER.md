@@ -12,7 +12,9 @@ Ideas that are not in v1. Nothing here gets built without a decision to add it.
 - **Salvage:** destroyed units leave a little scrap behind.
 - **Edge scrolling while box-selecting,** for groups wider than the screen.
 - **Group speed:** a mixed group travels at the pace of its slowest unit.
-- **Difficulty levels.** How many Haulers the opponent runs is the setting that matters.
+- **Difficulty levels,** or an opponent that gets a little sharper each time you win and eases off when you lose. The
+  settings that matter are how long it takes between orders and how many Haulers it runs.
+- **Raiders that lie in wait.** If all your Haulers happen to be home when they arrive, they turn round.
 - **A warning when an army is on its way,** not only once something is hit.
 
 ## Building the game out

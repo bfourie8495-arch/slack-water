@@ -38,8 +38,11 @@ export interface Save {
   look: { x: number; y: number; zoom: number };
 }
 
-/** Raise this whenever a match gains, loses or renames anything. Older saves are then dropped, not misread. */
-const SHAPE = 1;
+/**
+ * Raise this whenever a match gains, loses or renames anything. Older saves are then dropped, not misread, unless
+ * takeMatch() can bring them up to date.
+ */
+const SHAPE = 2;
 
 export const saveMatch = (save: Save): void => remember('match', { shape: SHAPE, ...save });
 export const dropMatch = (): void => forget('match');
@@ -51,6 +54,8 @@ export const dropMatch = (): void => forget('match');
 export function takeMatch(): Save | null {
   const save = recall('match') as (Save & { shape: number }) | null;
   dropMatch();
+  // From before the opponent had plans. Any will do, and nobody should lose a match to an update.
+  if (save?.shape === 1) return { ...save, rival: { ...save.rival, plan: 'siege' } };
   return save?.shape === SHAPE ? save : null;
 }
 

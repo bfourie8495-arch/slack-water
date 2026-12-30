@@ -23,6 +23,8 @@ export interface AttackOrder {
   kind: 'attack';
   /** A unit or a building. */
   targetId: number;
+  /** The kind of unit it was sent after. With that one gone, it goes on to another of them nearby. */
+  against: UnitType | null;
 }
 
 /** A Hauler's round: out to a wreck, load, home, and out again until told otherwise. */

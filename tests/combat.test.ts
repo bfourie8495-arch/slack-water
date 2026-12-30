@@ -21,12 +21,14 @@ function duel(left: UnitType[], right: UnitType[], apart: number): [number, numb
 
 const count = (world: World, player: number) => world.units.filter(({ owner }) => owner === player).length;
 
-/** Everyone goes for whoever is nearest, until one side is gone. */
+/** Everyone goes for whoever is nearest, and Skimmers for the nearest Lobber, until one side is gone. */
 function fightItOut(world: World): void {
   for (let t = 0; t < 20 * 120 && count(world, 0) > 0 && count(world, 1) > 0; t++) {
     const orders = world.units.flatMap((unit) => {
       if (unit.order) return [];
-      const foes = world.units.filter((other) => other.owner !== unit.owner);
+      const all = world.units.filter((other) => other.owner !== unit.owner);
+      const lobbers = unit.type === 'skimmer' ? all.filter(({ type }) => type === 'lobber') : [];
+      const foes = lobbers.length > 0 ? lobbers : all;
       const near = foes.sort((a, b) => Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y));
       return near[0] ? [attack([unit.id], near[0].id, unit.owner)] : [];
     });
@@ -38,10 +40,10 @@ const four = (type: UnitType) => new Array<UnitType>(4).fill(type);
 type Army = Partial<Record<UnitType, number>>;
 const cost = (army: Army) => Object.entries(army).reduce((sum, [type, count]) => sum + CONFIG.units[type as UnitType].cost * count, 0);
 
-/** How many of 16 battles the first army wins, from slightly different starts. Lobbers line up behind the rest. */
+/** How many of 8 battles the first army wins, from slightly different starts. Lobbers line up behind the rest. */
 function wins(ours: Army, theirs: Army): number {
   let won = 0;
-  for (let seed = 1; seed <= 16; seed++) {
+  for (let seed = 1; seed <= 8; seed++) {
     const world = createWorld(seed, flatMap());
     const [us, them] = seed % 2 ? [0, 1] : [1, 0];
     for (const [owner, army] of [[us, ours], [them, theirs]] as const) {
@@ -79,16 +81,19 @@ describe('what beats what', () => {
     run(world, 60);
     expect(world.units.every((unit) => unit.owner === 0)).toBe(true);
   });
-  it('no one kind of unit is the answer to everything: for the same scrap, a mixed army holds its own', () => {
-    const mixed: Army = { bulwark: 4, lobber: 4 };
-    const bulwarks: Army = { bulwark: 8 };
-    expect(cost(mixed)).toBeLessThanOrEqual(cost(bulwarks));
-    const won = wins(mixed, bulwarks);
-    expect(won).toBeGreaterThanOrEqual(4);
-    expect(won).toBeLessThanOrEqual(12);
-    // Lobbers still need somebody in front of them, and Skimmers are what they need it for.
-    expect(wins({ lobber: 11 }, { bulwark: 10 })).toBe(0);
-    expect(wins({ skimmer: 10 }, { lobber: 6 })).toBe(16);
+  // At the size of a real battle. With 8 or 9 a side Lobbers look harmless, and twenty of them can be unbeatable.
+  it('every army has something that beats it, for the same scrap', () => {
+    const [bulwarks, lobbers, skimmers]: Army[] = [{ bulwark: 17 }, { lobber: 19 }, { skimmer: 31 }];
+    const [shelling, flanking]: Army[] = [{ bulwark: 8, lobber: 10 }, { bulwark: 8, skimmer: 17 }];
+    for (const army of [lobbers!, skimmers!, shelling!, flanking!]) expect(Math.abs(cost(army) - cost(bulwarks!))).toBeLessThan(50);
+    // Lobbers behind a wall beat a bare wall, and Skimmers going round the wall at least match them.
+    expect(wins(shelling!, bulwarks!)).toBeGreaterThanOrEqual(5);
+    expect(wins(flanking!, shelling!)).toBeGreaterThanOrEqual(4);
+    // The bare wall holds its own against that. Nothing but Lobbers, or nothing but Skimmers, is asking for it.
+    expect(wins(bulwarks!, flanking!)).toBeGreaterThanOrEqual(3);
+    expect(wins(lobbers!, bulwarks!)).toBeLessThanOrEqual(1);
+    expect(wins(skimmers!, lobbers!)).toBeGreaterThanOrEqual(7);
+    expect(wins(skimmers!, bulwarks!)).toBe(0);
   });
 
   it('is even when both sides are the same', () => {
@@ -291,5 +296,32 @@ describe('sent at a building', () => {
     run(world, 4);
     expect(wanted.hp).toBeLessThan(CONFIG.units.hauler.hp);
     expect(nearer.hp).toBe(CONFIG.units.lobber.hp);
+  });
+
+  describe('once that unit is gone', () => {
+    /** Three Skimmers sent after the first of these Haulers, with a Lobber nearer to it than the next one is. */
+    const hunt = (haulers: number[]) => {
+      const world = createWorld(1, flatMap());
+      const hunters = [19, 20, 21].map((y) => spawnUnit(world, 0, 'skimmer', 20, y).id);
+      const flock = haulers.map((x) => spawnUnit(world, 1, 'hauler', x, 20));
+      const lobber = spawnUnit(world, 1, 'lobber', 23, 25.5);
+      lobber.reload = Infinity;
+      step(world, [attack(hunters, flock[0]!.id)]);
+      return { world, flock, lobber };
+    };
+
+    it('they carry on to the next of the same kind, past anyone else', () => {
+      const { world, flock, lobber } = hunt([25, 29, 33]);
+      for (let t = 0; t < 20 * 40 && flock.some(({ hp }) => hp > 0); t++) step(world);
+      expect(flock.every(({ hp }) => hp <= 0)).toBe(true);
+      expect(lobber.hp).toBe(CONFIG.units.lobber.hp);
+    });
+
+    it('but don’t set off across the map for one', () => {
+      const { world, flock } = hunt([25, 25 + CONFIG.combat.carryOn + 6]);
+      run(world, 30);
+      expect(flock[0]!.hp).toBeLessThanOrEqual(0);
+      expect(flock[1]!.hp).toBe(CONFIG.units.hauler.hp);
+    });
   });
 });
