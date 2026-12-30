@@ -8,7 +8,7 @@ import { fetchNewest, offerInstall, VERSION } from './offline';
 import { Camera } from './render/camera';
 import { Effects } from './render/effects';
 import { Renderer } from './render/renderer';
-import { dropMatch, recall, recordResult, remember, saveMatch, takeMatch } from './save';
+import { dropMatch, lastPlan, recall, recordResult, remember, saveMatch, takeMatch } from './save';
 import { canPlace, nearestSite, obstacleTo, openGround, power } from './sim/buildings';
 import { isDrowning } from './sim/combat';
 import { baseOf, cutOff } from './sim/haulers';
@@ -41,7 +41,7 @@ let round = 0;
 /** A different match every time. Automated checks need the same ones again. */
 const newSeed = () => (debug ? CONFIG.sim.seed + round : Math.floor(Math.random() * 2 ** 31));
 let world = createMatch(newSeed());
-let rival = createRival(RIVAL, newSeed());
+let rival = createRival(RIVAL, newSeed(), lastPlan());
 let outcome: ReturnType<typeof winner> = null;
 let losses = [0, 0];
 /** Orders each side has given. */
@@ -222,7 +222,7 @@ function showResult(): void {
   byId('record').textContent = '';
   if (!crowd) {
     dropMatch();
-    const { won, lost, usualSeconds } = recordResult({ won: outcome === PLAYER, seconds: world.tick / TICKS });
+    const { won, lost, usualSeconds } = recordResult({ won: outcome === PLAYER, seconds: world.tick / TICKS, plan: rival.plan });
     byId('record').textContent = `So far: won ${won}, lost ${lost}. A usual match is ${clockFace(usualSeconds)}`;
   }
   mixer.play(outcome === PLAYER ? 'won' : 'lost');

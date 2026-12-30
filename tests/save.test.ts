@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRival, rivalOrders } from '../src/ai/rival';
 import { CONFIG } from '../src/config';
-import { recall, recordResult, remember, saveMatch, takeMatch, type Save } from '../src/save';
+import { lastPlan, recall, recordResult, remember, saveMatch, takeMatch, type Save } from '../src/save';
 import { createMatch } from '../src/sim/match';
 import { step } from '../src/sim/step';
 
@@ -83,6 +83,16 @@ describe('your results', () => {
     recordResult({ won: true, seconds: 700 });
     recordResult({ won: false, seconds: 1500 });
     expect(recordResult({ won: true, seconds: 640 })).toEqual({ won: 2, lost: 1, usualSeconds: 700 });
+  });
+
+  it('remember what the opponent did last, so it does something else even after you’ve closed the game', () => {
+    expect(lastPlan()).toBeUndefined();
+    // From before it had plans.
+    remember('results', [{ won: true, seconds: 700 }]);
+    expect(lastPlan()).toBeUndefined();
+    recordResult({ won: true, seconds: 640, plan: 'raid' });
+    recordResult({ won: false, seconds: 900, plan: 'hoard' });
+    expect(lastPlan()).toBe('hoard');
   });
 
   it('go halfway between the middle two when there are two of them', () => {

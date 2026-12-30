@@ -287,7 +287,8 @@ shell your Base, or save up for one huge army. A plan sets how many Haulers it r
 comes, how many it brings, and how often it comes round the outside instead of through the middle. Two of them are
 only openings, and turn into the siege.
 Why: with one plan, whatever beat it last time beat it every time. The result screen says which plan it was, so there's
-something to learn to spot. Rejected: announcing it at the start, which does the scouting for you.
+something to learn to spot. The plan is kept with each result, so closing the game between matches doesn't bring the
+last one back. Rejected: announcing it at the start, which does the scouting for you.
 
 **It fights as one army.** Slow units go in together. Skimmers wait for the lines to meet, then go round them to the
 Lobbers. When it's weaker it waits behind its Base, so you have to come past the gun. It only sets out if it could
