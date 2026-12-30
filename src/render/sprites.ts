@@ -2,6 +2,16 @@ const SIZE_STEP = 1.25;
 const sprites = new Map<string, HTMLCanvasElement>();
 
 /**
+ * A square canvas for a picture that's drawn once and kept. A phone can wipe its graphics memory at any moment, and
+ * a picture kept there would stay blank. Asking for `willReadFrequently` keeps this one in ordinary memory instead.
+ */
+export function keptCanvas(px: number): CanvasRenderingContext2D {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = px;
+  return canvas.getContext('2d', { willReadFrequently: true })!;
+}
+
+/**
  * Everything on the map is drawn once per size and then stamped: curves are slow to paint, copying an image is not.
  * Sizes go up in 25% steps and are only ever shrunk to fit, so they stay sharp and the cache stays small.
  *
@@ -19,9 +29,8 @@ export function sprite(
   const id = `${key}:${step}`;
   let image = sprites.get(id);
   if (!image) {
-    image = document.createElement('canvas');
-    image.width = image.height = Math.ceil(drawnAt * reach * 2);
-    const ctx = image.getContext('2d')!;
+    const ctx = keptCanvas(Math.ceil(drawnAt * reach * 2));
+    image = ctx.canvas;
     ctx.translate(image.width / 2, image.height / 2);
     ctx.scale(drawnAt, drawnAt);
     ctx.lineJoin = 'round';

@@ -5,10 +5,12 @@ const PREFIX = 'slack-water-';
 /** The game's address without anything after it. */
 const HOME = new URL('./', document.baseURI).href;
 
-/** Which version is running: the first letters of its file's name, which change whenever the code does. */
-export const VERSION = /index-(\w{4})/.exec(import.meta.url)?.[1] ?? 'dev';
+/** The file this is running from. Its name changes whenever the code does. */
+const SCRIPT = /index-[\w-]+\.js/.exec(import.meta.url)?.[0] ?? '';
+/** Which version is running: the first letters of that name. */
+export const VERSION = SCRIPT.slice(6, 10) || 'dev';
 
-/** Put the newest version away for next time. True if that replaced an older one. */
+/** Put the newest version away for next time. True if it's newer than the one that's running. */
 export async function fetchNewest(): Promise<boolean> {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return false;
   try {
@@ -17,9 +19,10 @@ export async function fetchNewest(): Promise<boolean> {
     if (!response.ok) return false;
     const html = await response.text();
     const kept = await caches.match(HOME);
-    if (kept && (await kept.text()) === html) return false;
-    await putAway(html);
-    return kept !== undefined;
+    const changed = (await kept?.text()) !== html;
+    if (changed) await putAway(html);
+    // It may have been put away earlier, at a moment when it couldn't be swapped in.
+    return (changed && kept !== undefined) || !html.includes(SCRIPT);
   } catch {
     // No signal. What's already on the phone will do.
     return false;

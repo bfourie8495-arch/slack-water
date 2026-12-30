@@ -329,7 +329,7 @@ export class Controller {
     return {
       base: 'Base: makes Haulers, takes in scrap and shoots raiders',
       workshop: 'Workshop: makes Skimmers, Lobbers and Bulwarks',
-      generator: `Generator: powers ${CONFIG.buildings.generator.power} more units`,
+      generator: `Generator: powers ${CONFIG.buildings.generator.power} more units, up to ${CONFIG.economy.maxPower} in all`,
     }[type];
   }
 }

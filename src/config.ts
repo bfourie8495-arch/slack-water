@@ -228,6 +228,12 @@ export const CONFIG = {
     everySeconds: 15,
   },
 
+  /** Newer versions of the game, which it fetches by itself. */
+  update: {
+    /** Having just swapped to one, it stays put for this long. */
+    settleSeconds: 60,
+  },
+
   /** The opponent. It has your rules and your prices, and only what's here holds it back. */
   rival: {
     /**

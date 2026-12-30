@@ -1,4 +1,5 @@
 import { CONFIG, type BuildingType, type UnitType } from './config';
+import { keptCanvas } from './render/sprites';
 import { drawBuilding } from './render/structures';
 import { drawUnit } from './render/units';
 import { obstacleTo, power, priceOf, type Obstacle } from './sim/buildings';
@@ -33,6 +34,22 @@ export function explain(world: World, player: number, item: Item, obstacle: Obst
       return `Needs ${priceOf(world, player, item) - Math.floor(world.scrap[player]!)} more scrap`;
   }
 }
+/** What another one would do for you, said while you choose where it goes. */
+export function purpose(world: World, player: number, type: 'workshop' | 'generator'): string {
+  if (type === 'workshop') {
+    return hasWorkshop(world, player)
+      ? 'Each Workshop makes one fighter at a time, so more of them work faster'
+      : 'Workshop: makes Skimmers, Lobbers and Bulwarks, one at a time';
+  }
+  const { maxPower } = CONFIG.economy;
+  // Counting any still going up, which `power()` doesn't.
+  const own = world.buildings.filter(({ owner }) => owner === player);
+  const powered = own.reduce((sum, building) => sum + CONFIG.buildings[building.type].power, 0);
+  return powered >= maxPower
+    ? `This would only be a spare. You have power for ${maxPower} units, the most you can run`
+    : `Generator: powers ${CONFIG.buildings.generator.power} more units, up to ${maxPower} in all`;
+}
+
 /** Finished or not. */
 const hasWorkshop = (world: World, player: number) =>
   world.buildings.some(({ owner, type }) => owner === player && type === 'workshop');
@@ -131,11 +148,9 @@ const ICON_PX = 30;
 
 /** The same drawings as on the map, so the button and the thing it makes can't look different. */
 function icon(item: Item): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
   const ratio = Math.min(window.devicePixelRatio || 1, CONFIG.render.maxPixelRatio);
-  canvas.width = canvas.height = ICON_PX * ratio;
-  canvas.style.width = canvas.style.height = `${ICON_PX}px`;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = keptCanvas(ICON_PX * ratio);
+  ctx.canvas.style.width = ctx.canvas.style.height = `${ICON_PX}px`;
   const middle = ICON_PX / 2;
   if (isUnit(item)) {
     const heading = item === 'lobber' ? -0.7 : 0;
@@ -144,5 +159,5 @@ function icon(item: Item): HTMLCanvasElement {
     ctx.scale(ratio, ratio);
     drawBuilding(ctx, item, 0, middle, middle, ICON_PX * 0.44, ratio, 0);
   }
-  return canvas;
+  return ctx.canvas;
 }

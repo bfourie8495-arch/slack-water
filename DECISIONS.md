@@ -245,7 +245,7 @@ Rejected: music. It wasn't asked for, and it would hide the sounds that tell you
 Why: all the deciding is in `src/offline.ts`, where it's type-checked, and `public/sw.js` never needs to change. A new
 copy is complete before the old one goes, so a lost signal halfway can't leave half a game.
 It opens from that copy every time and looks for a newer version afterwards. If there is one and you haven't started
-playing, it swaps straight away. Otherwise it's there next time.
+playing, it swaps straight away. Otherwise it's there next time. (Two mistakes in this were put right after v1: see the end.)
 Rejected: a plugin, which would be another dependency. Checking the network first, which means waiting on a bad signal
 at every launch.
 
@@ -335,3 +335,29 @@ Why: hunting six Lobbers took six orders, which is what made Skimmers so hard to
 | Good, mostly Lobbers | 16 of 16 | 10 of 16 |
 
 Scripts don't learn, and a person does. If it's now too hard, `secondsPerOrder` is the setting to change.
+
+## After v1: blank pictures and missed updates
+
+**Stored pictures are kept in ordinary memory, not graphics memory.**
+The icons in the bottom bar and the Skimmers went blank on the player's phone. A phone can wipe its graphics memory at
+any moment. The map is drawn again every frame, so it recovers. Pictures that are drawn once and stamped didn't, until
+a zoom called for a new size. The Skimmers were blank because, at that zoom, they were stamped from the same picture as
+their icon.
+Reproduced by crashing Chrome's graphics process (`Browser.crashGpuProcess`) with canvases on the graphics chip. Every
+icon, unit and building vanished. What did it on the phone is a guess: most likely Android taking the memory back while
+another app was in front.
+Why this way: there's nothing left to lose, so nothing to notice and repair. It costs nothing that can be measured:
+3.56 ms of page time a frame with 60 units, against 3.64 before. Chrome sends each picture to the graphics chip once
+and remembers it.
+Rejected: watching for the loss and drawing them again. Everything would still vanish for a moment, and the icons would
+have to wait for the pictures they're stamped from.
+
+**It takes every update, not just the first.**
+Having swapped to a newer version once, it never did so again until it was fully closed. That was to stop it reloading
+for ever while the site hands out old and new in turn. Waiting a minute between swaps does the same job.
+It also compared the newest version with the one put away, not the one running. So an update that came at a bad moment
+was put away and never offered again. Milestone 5 tested one update, never two in a row.
+
+**Choosing where a building goes says what it will do for you.**
+Why: the player had 29 of 30 units and two more Generators going up, which couldn't add any.
+Rejected: refusing a Generator you don't need. A spare keeps you at 30 if one is destroyed.

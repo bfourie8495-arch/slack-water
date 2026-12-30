@@ -185,6 +185,8 @@ button:focus-visible {
   display: flex;
   gap: 5px;
   align-items: center;
+  /* As for .panel: placed from the middle, it would otherwise get only half the screen. */
+  width: max-content;
   transform: translateX(-50%);
   touch-action: none;
 }

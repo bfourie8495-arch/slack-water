@@ -16,6 +16,8 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 - 20 ticks a second, seeded random numbers, interpolated rendering. World state stays plain JSON.
 - Anything added to, removed from or renamed in `World` or `Rival` means raising `SHAPE` in `src/save.ts`. If
   `takeMatch()` can fill the gap in an older save, let it: nobody should lose a match to an update.
+- A canvas that's drawn once and kept comes from `keptCanvas()`. A phone can wipe its graphics memory at any moment, and
+  a picture kept there would stay blank. Desktop browsers rarely show it.
 - The icons in `public/` are drawn from `icon.svg`. Redraw the PNGs if it changes.
 - Flow-field pathfinding, recalculated when the tide or buildings change.
 - Target 60fps with 60 units on a mid-range phone.
@@ -44,4 +46,5 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 
 v1 is complete. Anything more comes from LATER.md, and only once the player has chosen it.
 
-Since then, asked for by the player: a stronger opponent with four plans. **Published, waiting for feedback.**
+Since then, asked for by the player: a stronger opponent with four plans. **Published, waiting for feedback.** Their last
+screenshot (won 4, lost 0) was still the old version. Its result screen didn't name the opponent's plan.

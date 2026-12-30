@@ -1,5 +1,5 @@
 import { createRival, rivalOrders, type PlanName } from './ai/rival';
-import { BuildBar, explain, NAMES, pressable, type Item } from './bar';
+import { BuildBar, explain, NAMES, pressable, purpose, type Item } from './bar';
 import { CONFIG } from './config';
 import { Controller, type View, type ViewUnit } from './input/controller';
 import { Gestures } from './input/gestures';
@@ -280,8 +280,12 @@ function buy(item: Item): void {
   if (obstacle) return refuse(explain(world, PLAYER, item, obstacle));
   if (item === 'base') return;
   mixer.play('buy');
-  if (item === 'workshop' || item === 'generator') controller.startPlan(item);
-  else commands.push({ kind: 'make', player: PLAYER, type: item });
+  if (item === 'workshop' || item === 'generator') {
+    say(purpose(world, PLAYER, item));
+    controller.startPlan(item);
+  } else {
+    commands.push({ kind: 'make', player: PLAYER, type: item });
+  }
 }
 
 function takeBack(item: Item): void {
@@ -492,7 +496,9 @@ setInterval(() => {
 /** If there's a newer version and nothing is going on, swap to it now. Otherwise it's there for next time. */
 async function update(): Promise<void> {
   const [arrival] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-  if (!(await fetchNewest()) || arrival?.type === 'reload') return;
+  // While the site is being published it can hand out old and new in turn. This keeps that from going round for ever.
+  const justSwapped = arrival?.type === 'reload' && performance.now() < CONFIG.update.settleSeconds * 1000;
+  if (!(await fetchNewest()) || justSwapped) return;
   const untouched = given[PLAYER] === 0;
   if (!paused() && !untouched) return;
   keepMatch();
