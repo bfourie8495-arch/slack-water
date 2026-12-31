@@ -336,6 +336,10 @@ Why: hunting six Lobbers took six orders, which is what made Skimmers so hard to
 
 Scripts don't learn, and a person does. If it's now too hard, `secondsPerOrder` is the setting to change.
 
+**Phone result:** "Looking really good". One win each in the first two matches: lost in 9:01 to "shell your Base", losing
+52 units to its 27, then won in 10:37 against "raid your Haulers", 48 to 47. The last win over the old opponent was 11
+to 29. Two matches can't show more than that it's a contest now, and the other two plans haven't been met yet.
+
 ## After v1: blank pictures and missed updates
 
 **Stored pictures are kept in ordinary memory, not graphics memory.**

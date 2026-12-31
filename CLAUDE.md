@@ -46,5 +46,5 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 
 v1 is complete. Anything more comes from LATER.md, and only once the player has chosen it.
 
-Since then, asked for by the player: a stronger opponent with four plans. **Published, waiting for feedback.** Their last
-screenshot (won 4, lost 0) was still the old version. Its result screen didn't name the opponent's plan.
+Since then, asked for by the player: a stronger opponent with four plans. **Done.** "Looking really good", one win each in
+the first two matches. Gun towers are first in line in LATER.md, if the player still wants more.
