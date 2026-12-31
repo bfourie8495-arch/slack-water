@@ -336,9 +336,25 @@ Why: hunting six Lobbers took six orders, which is what made Skimmers so hard to
 
 Scripts don't learn, and a person does. If it's now too hard, `secondsPerOrder` is the setting to change.
 
-**Phone result:** "Looking really good". One win each in the first two matches: lost in 9:01 to "shell your Base", losing
-52 units to its 27, then won in 10:37 against "raid your Haulers", 48 to 47. The last win over the old opponent was 11
-to 29. Two matches can't show more than that it's a contest now, and the other two plans haven't been met yet.
+**Its Haulers hide behind the Base when every road to scrap is dangerous.**
+A screenshot from the phone showed seven of them parked while the sea was dry. It looks idle, so it was tested, 80
+matches each way. Ignoring danger altogether is much worse: the scripts won 51, up from 38. Staying out instead of going
+home makes no difference (39), and two milder versions were no better (43 each). It's mostly a sign it's already
+losing. They're parked for 2% of their dry time in matches it wins, and 10% in ones it loses.
+Kept: scripts never go hunting for Haulers, and a person does.
+
+**Phone result:** "Looking really good". Four wins in the first five matches, after losing the first.
+
+| Its plan | Result | Played | Units lost, player to opponent |
+| --- | --- | --- | --- |
+| Shell your Base | Lost | 9:01 | 52 to 27 |
+| Raid your Haulers | Won | 10:37 | 48 to 47 |
+| Not sent | Won | | |
+| Shell your Base | Won | 7:19 | 31 to 27 |
+| Strike early | Won | 12:23 | 65 to 52 |
+
+They lost more units than it did in all four they sent, and won three on production: 29 or 30 units at the end, with 500
+to 1,600 scrap to spare. Against the old opponent it was the other way round, at 26 to 36 and 11 to 29.
 
 ## After v1: blank pictures and missed updates
 
