@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createRival, planAt, rivalOrders, type PlanName, type Rival } from '../src/ai/rival';
 import { CONFIG, type UnitType } from '../src/config';
-import { BACK_ROADS, HIGH, terrainAt } from '../src/sim/map';
+import { CHARTS } from '../src/sim/charts';
+import { HIGH, terrainAt, tileIndex } from '../src/sim/map';
 import { createMatch } from '../src/sim/match';
+import { flowField } from '../src/sim/paths';
 import { step } from '../src/sim/step';
 import { tideAt } from '../src/sim/tide';
 import { spawnUnit, type Command, type SimEvent, type Unit, type World, type Wreck } from '../src/sim/world';
@@ -402,7 +404,7 @@ describe('the rival’s judgement', () => {
     setClock(world, THIRD + LENGTH + 5);
     play(4);
     expect(rival.mission?.kind).toBe('attack');
-    const [corner] = BACK_ROADS;
+    const [corner] = CHARTS.basin.backRoads;
     rival.mission!.via = corner!;
     const base = world.buildings.find(({ owner }) => owner === 0)!;
     let [toCorner, toBase] = [Infinity, Infinity];
@@ -451,5 +453,59 @@ describe('the rival’s judgement', () => {
     world.units = world.units.filter((unit) => !army.includes(unit));
     play(8);
     expect(rival.mission?.kind).toBe('attack');
+  });
+});
+
+describe('the rival on the Ridge', () => {
+  /** When the second warning sounds: by then any plan could attack. */
+  const WARNED = SECOND - WARNING;
+  beforeEach(() => {
+    world = createMatch(1, 'ridge');
+  });
+  const prize = () => world.wrecks.find(({ kind }) => kind === 'ridge')!;
+  const army = () => world.units.filter(({ owner, type }) => owner === 1 && type !== 'hauler');
+  /** Enough to beat you, beside its Base at the bottom right. */
+  const strong = () => [...muster(1, 'bulwark', 6, 47, 24), ...muster(1, 'lobber', 4, 49, 23)];
+
+  it('attacks with the tide, not before it', () => {
+    strong();
+    setClock(world, WARNED - 40);
+    const missions: (string | undefined)[] = [];
+    play(38, () => missions.push(rival.mission?.kind));
+    expect(missions).not.toContain('attack');
+    // First it gets everyone off the flats, and the road is dry all the way, so the water takes nobody.
+    const events = play(2 + WARNING + LENGTH / 2, () => missions.push(rival.mission?.kind));
+    expect(missions).toContain('attack');
+    expect(events.some((event) => event.kind === 'lost' && event.owner === 1 && event.drowned)).toBe(false);
+  });
+
+  it('works the rich wrecks on the flats while it’s dry, and the middle as soon as the tide brings something', () => {
+    setClock(world, WARNED - 60);
+    play(20);
+    expect(crew(1).every(worksAt(wreckAt('offshore', 'right')))).toBe(true);
+    play(40 + NOTICE);
+    expect(crew(1).every(worksAt(prize()))).toBe(true);
+    // Nobody is there to stop it, so by the time the water goes it has most of it.
+    play(WARNING + LENGTH - NOTICE - 5);
+    expect(prize().scrap).toBeLessThan(CONFIG.wrecks.ridge.scrap / 2);
+  });
+
+  it('waits no more than a third of the way out, though the road is high ground all the way to you', () => {
+    strong();
+    setClock(world, WARNED - 110);
+    play(60);
+    const { starts } = CHARTS.ridge;
+    const { cost } = flowField(world.map, 'ground', false, tileIndex(world.map, ...starts[1]));
+    const wayAcross = cost[tileIndex(world.map, ...starts[0])]!;
+    for (const { type, x, y } of army()) expect(cost[tileIndex(world.map, x, y)]!, type).toBeLessThan(wayAcross * 0.5);
+  });
+
+  it('builds on the far side of its Base from you, and clear of the road', () => {
+    const [, y] = CHARTS.ridge.starts[1];
+    world.scrap[1] = 1000;
+    play(40);
+    const built = world.buildings.filter(({ owner, type }) => owner === 1 && type !== 'base');
+    expect(built.length).toBeGreaterThanOrEqual(2);
+    for (const { top, type } of built) expect(top, type).toBeGreaterThan(y);
   });
 });

@@ -1,7 +1,7 @@
 import { CONFIG } from '../config';
 import { power } from '../sim/buildings';
+import { CHARTS } from '../sim/charts';
 import { gapTo, middleOf } from '../sim/footprint';
-import { BACK_ROADS } from '../sim/map';
 import { nextRandom } from '../sim/rng';
 import type { Building, Command, Point, Unit } from '../sim/world';
 import { workplace } from './economy';
@@ -199,14 +199,19 @@ function choose(rival: Rival, scene: Scene): Mission | null {
   // It has to be able to beat your army in the open, and still have something left for the Base.
   const strong =
     mightOf(wave) >= mightOf(foes) * R.fieldOdds && mightOf(wave) >= nerveOf(rival, scene) * (mightOf(foes) + might(theirBase));
-  const ready = !isNeeded && seconds >= plan.firstAttack && world.tick >= rival.attackAfter && wave.filter(isGround).length >= R.marchTogether;
+  // Where the road stays dry it comes with the tide, when there's nowhere else for your army to be. Otherwise it lets the
+  // water go first.
+  const { attackWithTide } = R.on[world.chart];
+  const { warningSeconds, floodSeconds, cycleSeconds } = CONFIG.tide;
+  const firstAttack = plan.firstAttack - (attackWithTide ? warningSeconds + floodSeconds : 0);
+  const isTime = seconds >= firstAttack && world.tick >= rival.attackAfter && !(attackWithTide && tide.phase === 'dry');
+  const ready = !isNeeded && isTime && wave.filter(isGround).length >= R.marchTogether;
   const canReach = (goal: Building | Point) => wave.every((unit) => tripTime(scene, unit, goal) < Infinity);
   if (ready && strong && canReach(theirBase)) {
-    // The next one has to wait until the sea has been and gone again.
-    const { cycleSeconds, floodSeconds } = CONFIG.tide;
-    const wait = tide.secondsLeft + (tide.phase === 'flood' ? cycleSeconds : floodSeconds);
+    // One for each tide. Without the tide's help, the next has to wait until the sea has been and gone again.
+    const wait = tide.secondsLeft + (tide.phase !== 'flood' ? floodSeconds : attackWithTide ? 0 : cycleSeconds);
     rival.attackAfter = world.tick + wait * CONFIG.sim.ticksPerSecond;
-    const back = BACK_ROADS[nextRandom(rival.rng) < 0.5 ? 0 : 1]!;
+    const back = CHARTS[world.chart].backRoads[nextRandom(rival.rng) < 0.5 ? 0 : 1]!;
     const via = nextRandom(rival.rng) < plan.backRoad && canReach(back) ? back : null;
     return { kind: 'attack', party: idsOf(wave), via };
   }

@@ -20,6 +20,7 @@ Every push to `main` runs the tests and publishes to GitHub Pages.
 | --- | --- |
 | `src/config.ts` | Every stat and timing. Start here to tune anything. |
 | `src/sim/` | The rules. No screen, no input: `tsconfig.sim.json` fails the build if it touches the browser. |
+| `src/sim/charts.ts` | The maps. |
 | `src/ai/` | The opponent. It knows only what you could see, and gives orders like you do. |
 | `src/input/` | Finger events to intents (`gestures.ts`), intents to selections and orders (`controller.ts`). |
 | `src/render/` | Reads the world and draws it. Never changes it. |

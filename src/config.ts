@@ -101,15 +101,22 @@ export const CONFIG = {
   /**
    * `load` is what one Hauler carries home. The trips get longer too, so what matters is scrap per Hauler per
    * minute, floods included: home 63, causeway 74, basin 88 and island 85. While it's dry the last two pay about
-   * 120. Leaving safety has to be worth it (there's a test).
-   * `washUp` is what each flood leaves behind there, up to what it started with. Without it both sides could run
-   * out of scrap with neither able to win.
+   * 120. On the Ridge a crew has to move about with the tide: while it's dry, home pays 61, inshore 83 and offshore
+   * 113, and the one in the middle pays 132 for as long as its scrap lasts. Leaving safety has to be worth it
+   * (there's a test).
+   * `washUp` is what each flood leaves behind there, up to `scrap`. Without it both sides could run out with neither
+   * able to win. A `tidal` wreck starts empty, and its scrap comes in with the tide, at the warning, not after it.
    */
   wrecks: {
-    home: { width: 3, height: 2, scrap: 1000, load: 8, washUp: 0 },
-    causeway: { width: 3, height: 2, scrap: 1200, load: 20, washUp: 0 },
-    basin: { width: 4, height: 2, scrap: 2000, load: 30, washUp: 0 },
-    island: { width: 4, height: 2, scrap: 3000, load: 44, washUp: 1800 },
+    home: { width: 3, height: 2, scrap: 1000, load: 8, washUp: 0, tidal: false },
+    // On the Basin.
+    causeway: { width: 3, height: 2, scrap: 1200, load: 20, washUp: 0, tidal: false },
+    basin: { width: 4, height: 2, scrap: 2000, load: 30, washUp: 0, tidal: false },
+    island: { width: 4, height: 2, scrap: 3000, load: 44, washUp: 1800, tidal: false },
+    // On the Ridge.
+    inshore: { width: 3, height: 2, scrap: 1500, load: 22, washUp: 0, tidal: false },
+    offshore: { width: 4, height: 2, scrap: 2500, load: 36, washUp: 0, tidal: false },
+    ridge: { width: 4, height: 2, scrap: 1200, load: 44, washUp: 1200, tidal: true },
   },
 
   economy: {
@@ -287,6 +294,15 @@ export const CONFIG = {
     firstRung: 4,
     /** Rungs you move after a match. Up one and down two settles where you win two matches in three. */
     climb: { won: 1, lost: -2 },
+    /**
+     * What it does differently from map to map. With `attackWithTide` it sets out as the water comes in, not once it's
+     * gone, which only works where the short way across stays dry. With `homeFirst` its Haulers clear the safe wreck by
+     * its Base before they look for better.
+     */
+    on: {
+      basin: { attackWithTide: false, homeFirst: true },
+      ridge: { attackWithTide: true, homeFirst: false },
+    },
     /** With nothing to do, it looks again this often. */
     lookSeconds: 1,
     /** Every wave can be this much bigger for each minute since its first attack. */
@@ -328,8 +344,10 @@ export const CONFIG = {
     overkill: 2.5,
     /** Guards this far from their post are sent back to it. */
     postRange: 5,
-    /** Its doorstep post is this many tiles in from the edge of the high ground. */
+    /** Its doorstep post is this many tiles in from the edge of the high ground... */
     stepsBack: 3,
+    /** ...and never more than this share of the way to your Base. */
+    furthestOut: 0.33,
     /** Slow units don't set out across low ground unless they'll be over this many seconds before the water. */
     tideMargin: 4,
     /** It won't send Haulers across low ground with less than this to go before the warning. */

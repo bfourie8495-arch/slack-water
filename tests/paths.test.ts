@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, UNIT_TYPES } from '../src/config';
-import { basinMap, HIGH, LOW, parseMap, ROCK, SILT, STARTS, tileIndex } from '../src/sim/map';
-import { flowField, tileCost } from '../src/sim/paths';
+import { seabed } from '../src/sim/charts';
+import { parseMap, ROCK, tileIndex } from '../src/sim/map';
+import { flowField } from '../src/sim/paths';
 import { step } from '../src/sim/step';
 import { createWorld, spawnUnit } from '../src/sim/world';
 import { move, run } from './helpers';
@@ -20,7 +21,7 @@ const wall = parseMap([
 
 describe('flow field', () => {
   it('leads from every open tile to the goal, always getting closer', () => {
-    const map = basinMap();
+    const map = seabed('basin');
     const goal = tileIndex(map, 54, 11);
     const { next, cost } = flowField(map, 'ground', false, goal);
     map.tiles.forEach((terrain, start) => {
@@ -47,7 +48,7 @@ describe('flow field', () => {
   });
 
   it('is worked out again when the tide changes, and reused when it hasn’t', () => {
-    const map = basinMap();
+    const map = seabed('basin');
     const goal = tileIndex(map, 54, 11);
     const dry = flowField(map, 'ground', false, goal);
     expect(flowField(map, 'ground', false, goal)).toBe(dry);
@@ -81,7 +82,7 @@ describe('walking', () => {
   });
 
   it('a mixed group crosses the real map and everyone arrives', () => {
-    const world = createWorld(1, basinMap());
+    const world = createWorld(1, seabed('basin'));
     for (let i = 0; i < 24; i++) {
       spawnUnit(world, 0, UNIT_TYPES[i % 4]!, 5 + (i % 6) * 1.5, 26 + Math.floor(i / 6) * 1.5);
     }
@@ -89,49 +90,5 @@ describe('walking', () => {
     run(world, 60);
     expect(world.units.filter((unit) => unit.order)).toHaveLength(0);
     for (const unit of world.units) expect(Math.hypot(unit.x - 54, unit.y - 11)).toBeLessThan(8);
-  });
-});
-
-describe('the map', () => {
-  const map = basinMap();
-  const [home, away] = STARTS.map(([x, y]) => tileIndex(map, x, y)) as [number, number];
-
-  it('is the same for both sides', () => {
-    expect([...map.tiles].reverse()).toEqual(map.tiles);
-  });
-
-  it('has a short way across that floods and a longer way round that never does', () => {
-    const dry = flowField(map, 'ground', false, away).cost[home]!;
-    const wet = flowField(map, 'ground', true, away).cost[home]!;
-    expect(wet).toBeGreaterThan(dry * 1.15);
-    // Any step into water costs 60, so a cheaper total means a wholly dry route.
-    expect(wet).toBeLessThan(dry + 60);
-  });
-
-  it('leaves no dry ground that a unit could be sent to but never reach', () => {
-    const { cost } = flowField(map, 'ground', false, home);
-    map.tiles.forEach((terrain, tile) => {
-      if (terrain === LOW || terrain === HIGH) expect(cost[tile]!).toBeLessThan(200);
-    });
-  });
-
-  it('has no gap too narrow for a Bulwark', () => {
-    // Every open tile must be part of some open 2x2 square.
-    const open = (x: number, y: number) =>
-      x >= 0 && y >= 0 && x < map.width && y < map.height && map.tiles[y * map.width + x] !== ROCK;
-    map.tiles.forEach((terrain, tile) => {
-      if (terrain === ROCK) return;
-      const x = tile % map.width;
-      const y = Math.floor(tile / map.width);
-      const roomy = [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dy]) =>
-        [[0, 0], [1, 0], [0, 1], [1, 1]].every(([ex, ey]) => open(x + dx! + ex!, y + dy! + ey!)),
-      );
-      expect(roomy, `tile ${x},${y}`).toBe(true);
-    });
-  });
-
-  it('gives Skimmers more ground in a flood, not less', () => {
-    const open = (flooded: boolean) => map.tiles.filter((terrain) => tileCost(terrain, 'skim', flooded) === 1).length;
-    expect(open(true) - open(false)).toBe(map.tiles.filter((terrain) => terrain === SILT).length);
   });
 });

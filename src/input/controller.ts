@@ -239,7 +239,10 @@ export class Controller {
     const middle = middleOf(wreck);
     if (others.length > 0) this.move(others, middle, t);
     if (haulers.length === 0) return;
-    if (wreck.scrap === 0) return this.around.say('Nothing left in this wreck');
+    if (wreck.scrap === 0) {
+      if (!CONFIG.wrecks[wreck.kind].tidal) return this.around.say('Nothing left in this wreck');
+      this.around.say('Empty until the next warning. They’ll wait there');
+    }
     this.around.issue({ kind: 'gather', player: this.player, unitIds: haulers.map(({ id }) => id), wreckId: wreck.id });
     this.marker = { ...middle, t, unitId: null, hostile: false };
   }
@@ -317,7 +320,7 @@ export class Controller {
   private describe(hit: Exclude<Hit, { kind: 'unit' }>): string {
     if (hit.kind === 'wreck') {
       const { scrap, kind } = hit.wreck;
-      if (scrap === 0) return 'Empty wreck';
+      if (scrap === 0) return CONFIG.wrecks[kind].tidal ? 'Empty. The tide fills it when the warning sounds' : 'Empty wreck';
       const tide = this.around.cutOff(hit.wreck) ? 'Cut off by the tide' : 'Safe in a flood';
       return `${scrap.toLocaleString('en-GB')} scrap left, ${CONFIG.wrecks[kind].load} a load. ${tide}`;
     }

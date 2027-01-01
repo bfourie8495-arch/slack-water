@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRival, rivalOrders, type Rival } from '../src/ai/rival';
 import { CONFIG } from '../src/config';
 import { power } from '../src/sim/buildings';
+import { CHARTS, type ChartName } from '../src/sim/charts';
 import { baseOf } from '../src/sim/haulers';
 import { HIGH, terrainAt } from '../src/sim/map';
 import { createCrowd, createMatch, winner } from '../src/sim/match';
@@ -10,14 +11,15 @@ import { type SimEvent, type World } from '../src/sim/world';
 import { run } from './helpers';
 
 const TICKS = CONFIG.sim.ticksPerSecond;
+const MAPS = Object.keys(CHARTS) as ChartName[];
 
 interface Match {
   world: World;
   rivals: Rival[];
 }
 /** The rival playing for one side or both. */
-const deal = (seed: number, players: readonly number[] = [0, 1]): Match => ({
-  world: createMatch(seed),
+const deal = (seed: number, players: readonly number[] = [0, 1], chart?: ChartName): Match => ({
+  world: createMatch(seed, chart),
   rivals: players.map((player) => createRival(player, seed * 100 + player)),
 });
 
@@ -30,8 +32,8 @@ function play({ world, rivals }: Match, seconds: number): SimEvent[] {
 }
 
 describe('the set-up', () => {
-  it('is exactly the same for both sides', () => {
-    const world = createMatch(5);
+  it.each(MAPS)('is exactly the same for both sides on the %s', (chart) => {
+    const world = createMatch(5, chart);
     const { width, height } = world.map;
     expect([...world.map.tiles].reverse()).toEqual(world.map.tiles);
     const [ours, theirs] = [0, 1].map((owner) => world.units.filter((unit) => unit.owner === owner)) as [World['units'], World['units']];
@@ -44,7 +46,7 @@ describe('the set-up', () => {
   });
 
   it('starts everyone clear of walls and water, with the Haulers already working', () => {
-    for (const world of [createMatch(1), createCrowd(1)]) {
+    for (const world of [...MAPS.map((chart) => createMatch(1, chart)), createCrowd(1)]) {
       for (const unit of world.units) {
         expect(terrainAt(world.map, unit.x, unit.y)).toBe(HIGH);
         if (unit.type === 'hauler') expect(unit.order?.kind).toBe('gather');
@@ -74,8 +76,8 @@ describe('winning', () => {
 });
 
 describe('a whole match', () => {
-  it('has both sides hauling, building and fighting', () => {
-    const match = deal(2);
+  it.each(MAPS)('has both sides hauling, building and fighting on the %s', (chart) => {
+    const match = deal(2, [0, 1], chart);
     const events = play(match, 330);
     const count = (kind: SimEvent['kind']) => events.filter((event) => event.kind === kind).length;
     expect(count('banked')).toBeGreaterThan(100);
@@ -83,15 +85,16 @@ describe('a whole match', () => {
     expect(count('lost')).toBeGreaterThan(5);
   });
 
-  it.each([1, 2, 3])('is lost by someone who does nothing, but not before they’ve had time to learn (%i)', (seed) => {
-    const match = deal(seed, [1]);
+  const each = MAPS.flatMap((chart) => [1, 2, 3].map((seed) => [chart, seed] as const));
+  it.each(each)('is lost by someone who does nothing, but not before they’ve had time to learn (%s, %i)', (chart, seed) => {
+    const match = deal(seed, [1], chart);
     play(match, 15 * 60);
     expect(winner(match.world)).toBe(1);
     expect(match.world.tick / TICKS).toBeGreaterThan(150);
   });
 
-  it.each([1, 2])('comes to an end when the rival plays itself (%i)', (seed) => {
-    const match = deal(seed);
+  it.each(each)('comes to an end when the rival plays itself (%s, %i)', (chart, seed) => {
+    const match = deal(seed, [0, 1], chart);
     play(match, 30 * 60);
     expect(winner(match.world)).not.toBeNull();
   });

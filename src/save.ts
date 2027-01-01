@@ -1,5 +1,6 @@
 import type { PlanName, Rival } from './ai/rival';
 import { CONFIG } from './config';
+import { CHARTS, type ChartName } from './sim/charts';
 import type { World } from './sim/world';
 
 // What the phone remembers between visits. If the browser won't allow it, nothing is remembered and nothing breaks.
@@ -43,7 +44,7 @@ export interface Save {
  * Raise this whenever a match gains, loses or renames anything. Older saves are then dropped, not misread, unless
  * takeMatch() can bring them up to date.
  */
-const SHAPE = 3;
+const SHAPE = 4;
 
 export const saveMatch = (save: Save): void => remember('match', { shape: SHAPE, ...save });
 export const dropMatch = (): void => forget('match');
@@ -55,11 +56,12 @@ export const dropMatch = (): void => forget('match');
 export function takeMatch(): Save | null {
   const save = recall('match') as (Save & { shape: number }) | null;
   dropMatch();
-  if (!save || ![1, 2, SHAPE].includes(save.shape)) return null;
+  if (!save || ![1, 2, 3, SHAPE].includes(save.shape)) return null;
   // Nobody should lose a match to an update. Before 2 the opponent had no plan, and any will do. Before 3 there was no
-  // ladder, and it played as it does where the ladder starts.
-  const missing = { plan: 'siege' as const, rung: CONFIG.rival.firstRung };
-  return { ...save, rival: { ...missing, ...save.rival } };
+  // ladder, and it played as it does where the ladder starts. Before 4 there was only one map.
+  const rival = { ...{ plan: 'siege' as const, rung: CONFIG.rival.firstRung }, ...save.rival };
+  const world = { ...{ chart: 'basin' as const }, ...save.world };
+  return { ...save, world, rival };
 }
 
 // --- How you've done ---------------------------------------------------------------------------
@@ -71,6 +73,8 @@ interface Result {
   plan?: PlanName;
   /** The rung you were on. Results from before there was a ladder don't say. */
   rung?: number;
+  /** Results from before there was a second map don't say. */
+  chart?: ChartName;
 }
 
 function results(): Result[] {
@@ -80,6 +84,13 @@ function results(): Result[] {
 
 /** What it did in the last match you finished, so it does something else in the next, even if you've been away. */
 export const lastPlan = (): PlanName | undefined => results().at(-1)?.plan;
+
+/** The maps take turns. The first match you ever play is on the first of them. */
+export function nextChart(): ChartName {
+  const charts = Object.keys(CHARTS) as [ChartName, ...ChartName[]];
+  const last = results().at(-1);
+  return last ? charts[(charts.indexOf(last.chart ?? 'basin') + 1) % charts.length]! : charts[0];
+}
 
 /**
  * The rung your next match is on. It's worked out from your results, so the two can't disagree. Matches from before

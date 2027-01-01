@@ -49,8 +49,10 @@ function callHome({ world, player, base, haulers }: Scene): Command | null {
 
 function bestWreck(rival: Rival, scene: Scene): Wreck | undefined {
   const open = scene.world.wrecks.filter((wreck) => isOpen(rival, scene, wreck));
-  // It clears the safe one by its Base before it goes looking for better.
-  return open.find((wreck) => underGun(scene.base, middleOf(wreck))) ?? nearestTo(open, (wreck) => -pay(scene, wreck));
+  // What the tide brings in goes to whoever is there first.
+  const washedUp = open.find(({ kind }) => CONFIG.wrecks[kind].tidal);
+  const safe = R.on[scene.world.chart].homeFirst && open.find((wreck) => underGun(scene.base, middleOf(wreck)));
+  return washedUp || safe || nearestTo(open, (wreck) => -pay(scene, wreck));
 }
 
 /** Something left, a safe road there, and the sea not about to cut it off. */
@@ -108,9 +110,10 @@ function shop(rival: Rival, scene: Scene): Command | null {
   const build = (type: BuildingType, dx: number, dy: number): Command | null => {
     if (obstacleTo(world, player, type)) return null;
     // Behind its Base, on the side away from the enemy.
-    const way = base.left < world.map.width / 2 ? 1 : -1;
     const middle = middleOf(base);
-    const site = nearestSite(world, player, type, { x: middle.x + dx * way, y: middle.y + dy * way });
+    const x = middle.x + (middle.x < world.map.width / 2 ? dx : -dx);
+    const y = middle.y + (middle.y < world.map.height / 2 ? -dy : dy);
+    const site = nearestSite(world, player, type, { x, y });
     return site && { kind: 'build', player, type, ...site };
   };
   const make = (type: UnitType): Command | null => (obstacleTo(world, player, type) ? null : { kind: 'make', player, type });

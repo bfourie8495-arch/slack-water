@@ -44,22 +44,24 @@ export function cutOff(world: World, wreck: Wreck, base: Building): boolean {
 
 // --- Orders ------------------------------------------------------------------------------------
 
-const newRound = (unit: Unit, wreckId: number, stage: GatherOrder['stage']): GatherOrder => ({
+const newRound = (unit: Unit, wreckId: number, stage: GatherOrder['stage'], early = false): GatherOrder => ({
   kind: 'gather',
   wreckId,
   stage: unit.cargo > 0 && stage === 'out' ? 'home' : stage,
   berth: null,
   loaded: 0,
+  ...(early && { early }),
 });
 
 /** An order from the player goes ahead whatever the tide is doing: a last load before the water is their risk. */
 export function applyGather(world: World, command: Command & { kind: 'gather' }): void {
   const wreck = world.wrecks.find(({ id }) => id === command.wreckId);
-  if (!wreck || wreck.scrap <= 0) return;
+  const early = wreck !== undefined && wreck.scrap <= 0;
+  if (!wreck || (early && !CONFIG.wrecks[wreck.kind].tidal)) return;
   const wanted = new Set(command.unitIds);
   for (const unit of world.units) {
     if (!wanted.has(unit.id) || unit.owner !== command.player || unit.type !== 'hauler') continue;
-    unit.order = newRound(unit, wreck.id, 'out');
+    unit.order = newRound(unit, wreck.id, 'out', early);
     unit.targetId = null;
   }
 }
@@ -84,10 +86,11 @@ export function findWork(world: World, unit: Unit): void {
 const wiseToGo = (world: World, wreck: Wreck, base: Building) =>
   tideAt(world.tick).phase === 'dry' || !cutOff(world, wreck, base);
 
-/** Each flood leaves fresh scrap in the middle, so there's always something to fight over and no match can run dry. */
-function washUp(world: World, events: SimEvent[]): void {
+/** Each tide brings fresh scrap to the middle, so there's always something to fight over and no match can run dry. */
+function washUp(world: World, arriving: boolean, events: SimEvent[]): void {
   for (const wreck of world.wrecks) {
     const kind = CONFIG.wrecks[wreck.kind];
+    if (kind.tidal !== arriving) continue;
     const amount = Math.min(kind.washUp, kind.scrap - wreck.scrap);
     if (amount <= 0) continue;
     wreck.scrap += amount;
@@ -99,17 +102,16 @@ function washUp(world: World, events: SimEvent[]): void {
 export function mindTheTide(world: World, events: SimEvent[]): void {
   const now = tideAt(world.tick).phase;
   if (now === tideAt(world.tick - 1).phase || now === 'flood') return;
-  if (now === 'dry') washUp(world, events);
+  washUp(world, now === 'warning', events);
   for (const unit of world.units) {
     const { order } = unit;
     if (order?.kind !== 'gather') continue;
-    if (now === 'dry') {
-      if (order.stage === 'shelter') unit.order = newRound(unit, order.wreckId, 'out');
-      continue;
-    }
     const base = baseOf(world, unit.owner);
     const wreck = world.wrecks.find(({ id }) => id === order.wreckId);
-    if (base && wreck && cutOff(world, wreck, base)) unit.order = newRound(unit, order.wreckId, 'shelter');
+    const isOpen = now === 'dry' || !base || !wreck || !cutOff(world, wreck, base);
+    if (!isOpen) unit.order = newRound(unit, order.wreckId, 'shelter');
+    // Some were only waiting for the tide to bring them something.
+    else if (order.stage === 'shelter') unit.order = newRound(unit, order.wreckId, 'out');
   }
 }
 
@@ -134,7 +136,7 @@ export function haul(world: World, unit: Unit, order: GatherOrder, flooded: bool
     return;
   }
   if (order.stage === 'home' && unit.cargo === 0) {
-    if (wiseToGo(world, wreck, base)) unit.order = order = newRound(unit, wreck.id, 'out');
+    if (wiseToGo(world, wreck, base)) unit.order = order = newRound(unit, wreck.id, 'out', order.early);
     else order.stage = 'shelter';
   }
   if (order.stage === 'home' || order.stage === 'shelter') {
@@ -142,9 +144,11 @@ export function haul(world: World, unit: Unit, order: GatherOrder, flooded: bool
     return;
   }
   if (wreck.scrap <= 0) {
-    findWork(world, unit);
+    if (order.early) goTo(world, unit, order, wreck, flooded);
+    else findWork(world, unit);
     return;
   }
+  delete order.early;
   if (!goTo(world, unit, order, wreck, flooded)) {
     order.stage = 'out';
     order.loaded = 0;

@@ -427,3 +427,70 @@ one of those steps. Rungs 6 to 9 were then checked on 288 new matches, and those
 The casual script won 13, 9, 9 and 4 of 16 on rungs 1 to 4, so a beginner has somewhere to settle too.
 
 **What it can't do:** get cleverer. If the player reaches rung 10 and stays there, it needs new ideas, not more rungs.
+
+## After v1: a second map
+
+**The Ridge is the Basin turned inside out.**
+On the Basin the short way across is what floods, so when the sea comes in both sides go home and wait. It's flooded 24%
+of the time, and only about 5% of fighters are lost then. On the Ridge a high road runs straight from Base to Base and
+never floods. Everything either side of it does, and the richest wrecks are out there. Low tide spreads everyone out, and
+high tide brings them together.
+The pass mark was set before it was built: at least 25% of fighters lost during floods, or it's only new scenery. It's
+48% from rung 4 up, and no rung there is under 42%. The middle match lasts about 9 minutes.
+
+**The tide carries the prize in.**
+The wreck halfway along the road starts empty, and 1,200 scrap arrives at every warning. So here the bell is the signal to
+go out, when on the Basin it's the signal to go home.
+Why: a first sketch had the same road without this, and only 7% of fighters were lost in floods. Its scrap turned up once
+the water had gone, and each side had a dry wreck to itself, so nothing called anyone to the middle while the sea was in.
+Checked: that the first tide doesn't settle the match. Whoever took more of its scrap went on to win 59% of the time.
+
+**Haulers can be sent there early, and wait.**
+An order to work at an empty wreck is normally refused. Where the tide will fill it, they go and stand beside it, and load
+the moment it does. Without this the game would have answered its own best advice with "Nothing left in this wreck".
+
+**A map is data, and the opponent plays two of its rules differently on each.**
+`src/sim/charts.ts` holds the Bases, the wrecks, the back roads, and shapes that are each painted twice, the second time
+turned upside down, so no map can favour a side. The Basin came out tile for tile the same, and 36 matches against the
+opponent played out exactly as they did before.
+Four rules were tried for the Ridge, on the same matches for each:
+
+| Rule | Scripts won with it | Without it | |
+| --- | --- | --- | --- |
+| Attack as the water comes in, not once it has gone | 72 of 96 | 77 of 96 | Kept |
+| Work the rich wrecks first, not the safe one | 72 of 96 | 73 of 96 | Kept |
+| Guard the middle at longer odds | 72 of 96 | 69 of 96 | Taken out |
+| Leave for the middle before anything else once it fills | 46 of 48 | 48 of 48 | Kept |
+
+The first is the point of the map: with it, fighters lost in floods went from 40% to 47%. The second makes it no stronger,
+but it keeps matches open. Without it, whoever was ahead after the second flood won 85% of the time, and with it 60 to
+70%. The last was tried on an early layout. It hardly shows in the winning, but without it the opponent took 170 scrap a
+match from the middle, and with it 401.
+Two more weren't choices but mistakes the Basin had hidden. Its guards waited at the last high ground on the way to you,
+which here is your own door, so they now go no more than a third of the way. And it built on the side of its Base that
+faced you whenever its Base was at the bottom.
+
+**One ladder does for both maps.**
+Each map was going to have rungs of its own. 768 matches said there's no need: the curve through them puts every rung on
+the Ridge within 8 points of the same rung on the Basin, and within 5 up to rung 7. The top is a little easier there.
+Rung 6 first came out at 38 of 48, which looked like the flat stretch that caught out the first ladder. On fresh matches it
+was 25 of 48, so that was luck.
+
+| Rung | Basin's curve | Scripts won on the Ridge |
+| --- | --- | --- |
+| 1 | 97% | 118 of 120 |
+| 4 | 75% | 83 of 120 |
+| 5 | 66% | 31 of 48 |
+| 6 | 56% | 63 of 96 |
+| 7 | 46% | 75 of 168 |
+| 8 | 36% | 19 of 48 |
+| 9 | 28% | 20 of 48 |
+| 10 | 20% | 39 of 120 |
+
+What this can't show: the scripts know their way round the Ridge because they were told how, and so does the opponent. The
+player has to find it out. Expect the first few matches there to feel harder than the rung says.
+
+**The maps take turns.**
+Each match is on the one you didn't play last. "Restart" keeps the map, and the pause menu has a button to change it.
+Rejected: choosing a map before every match, which is one more thing between opening the game and playing it. And picking
+at random, which can give you the same one three times running.

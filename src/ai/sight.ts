@@ -136,7 +136,10 @@ export function roadFor({ world: { map }, tide }: Scene, unit: Unit, goal: Point
   return road;
 }
 
-/** The last high ground on the short way from one Base to the other: a doorstep to gather on. */
+/**
+ * The last high ground on the short way from one Base to the other: a doorstep to gather on. Where it's high ground all
+ * the way, no further out than a share of it.
+ */
 export function doorstep({ world: { map }, base, theirBase }: Scene): Point {
   const goal = middleOf(theirBase);
   const { cost, next } = flowField(map, 'ground', false, tileIndex(map, goal.x, goal.y));
@@ -150,7 +153,8 @@ export function doorstep({ world: { map }, base, theirBase }: Scene): Point {
     }
   }
   const trail = [tile];
-  while (next[tile] !== -1 && map.tiles[next[tile]!] === HIGH) trail.push((tile = next[tile]!));
+  const limit = cost[tile]! * (1 - CONFIG.rival.furthestOut);
+  while (cost[tile]! > limit && map.tiles[next[tile]!] === HIGH) trail.push((tile = next[tile]!));
   // A few steps back from the edge, so the whole group has room to stand in the dry.
   const back = trail[Math.max(0, trail.length - 1 - CONFIG.rival.stepsBack)]!;
   return { x: (back % map.width) + 0.5, y: Math.floor(back / map.width) + 0.5 };

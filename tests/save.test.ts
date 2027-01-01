@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRival, rivalOrders } from '../src/ai/rival';
 import { CONFIG } from '../src/config';
-import { lastPlan, nextRung, recall, recordResult, remember, saveMatch, takeMatch, type Save } from '../src/save';
+import { lastPlan, nextChart, nextRung, recall, recordResult, remember, saveMatch, takeMatch, type Save } from '../src/save';
 import { createMatch } from '../src/sim/match';
 import { step } from '../src/sim/step';
 
@@ -56,6 +56,17 @@ describe('a saved match', () => {
     expect(match.world.units.length).toBeGreaterThan(rest.world.units.length);
   });
 
+  it('still opens if it’s from before there was a second map', () => {
+    const { world, ...rest } = fresh();
+    const { chart: _, ...before } = world;
+    remember('match', { shape: 3, ...rest, world: before });
+    const match = takeMatch()!;
+    expect(match.world).toEqual({ ...before, chart: 'basin' });
+    expect(match.rival).toEqual(rest.rival);
+    for (let tick = 0; tick < 60 * CONFIG.sim.ticksPerSecond; tick++) step(match.world, rivalOrders(match.rival, match.world));
+    expect(match.world.units.length).toBeGreaterThan(before.units.length);
+  });
+
   it('is dropped if it’s from a version that kept matches differently', () => {
     remember('match', { shape: 0, ...fresh() });
     expect(takeMatch()).toBeNull();
@@ -68,6 +79,7 @@ describe('a phone that won’t remember', () => {
     shelf.set('slack-water-match', '{"shape":1,');
     shelf.set('slack-water-results', '"hello"');
     expect(takeMatch()).toBeNull();
+    expect(nextChart()).toBe('basin');
     expect(nextRung()).toBe(firstRung);
     expect(recordResult({ won: true, seconds: 60 })).toEqual({ won: 1, lost: 0, usualSeconds: 60 });
   });
@@ -117,6 +129,23 @@ describe('your rung', () => {
     expect(finish(false)).toBe(rungs.length - 2);
     expect(finish(true)).toBe(rungs.length - 1);
     expect((recall('results') as unknown[]).length).toBe(100);
+  });
+});
+
+describe('the maps', () => {
+  it('take turns, starting with the Basin', () => {
+    const played = Array.from({ length: 4 }, () => {
+      const chart = nextChart();
+      recordResult({ won: true, seconds: 600, plan: 'raid', chart });
+      return chart;
+    });
+    expect(played).toEqual(['basin', 'ridge', 'basin', 'ridge']);
+  });
+
+  it('give anyone who has only ever had one of them the other next', () => {
+    remember('results', [{ won: true, seconds: 640, plan: 'siege', rung: 7 }]);
+    expect(nextChart()).toBe('ridge');
+    expect(nextRung()).toBe(8);
   });
 });
 

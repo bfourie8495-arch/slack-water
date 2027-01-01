@@ -1,5 +1,6 @@
 import { CONFIG, type BuildingType, type UnitType, type WreckKind } from '../config';
 import type { Footprint } from './footprint';
+import type { ChartName } from './charts';
 import type { GameMap } from './map';
 import { createRng, type Rng } from './rng';
 
@@ -37,6 +38,8 @@ export interface GatherOrder {
   berth: Point | null;
   /** Ticks spent loading so far. */
   loaded: number;
+  /** Sent to a wreck the tide has yet to fill. It waits there instead of looking for other work. */
+  early?: boolean;
 }
 
 export interface Unit extends Point {
@@ -98,6 +101,8 @@ export interface Shell {
 
 /** Plain data only, so a save is just JSON. */
 export interface World {
+  /** Which map it's played on. */
+  chart: ChartName;
   tick: number;
   rng: Rng;
   nextId: number;
@@ -136,8 +141,8 @@ export type SimEvent =
   | { kind: 'struck'; owner: number; type: BuildingType; at: Point }
   | { kind: 'razed'; owner: number; type: BuildingType; at: Point; size: number };
 
-export function createWorld(seed: number, map: GameMap): World {
-  return { tick: 0, rng: createRng(seed), nextId: 1, map, units: [], buildings: [], wrecks: [], shells: [], scrap: [0, 0] };
+export function createWorld(seed: number, map: GameMap, chart: ChartName = 'basin'): World {
+  return { chart, tick: 0, rng: createRng(seed), nextId: 1, map, units: [], buildings: [], wrecks: [], shells: [], scrap: [0, 0] };
 }
 
 export function spawnUnit(world: World, owner: number, type: UnitType, x: number, y: number, heading = 0): Unit {

@@ -8,16 +8,17 @@ import { fetchNewest, offerInstall, VERSION } from './offline';
 import { Camera } from './render/camera';
 import { Effects } from './render/effects';
 import { Renderer } from './render/renderer';
-import { dropMatch, lastPlan, nextRung, recall, recordResult, remember, saveMatch, takeMatch } from './save';
+import { dropMatch, lastPlan, nextChart, nextRung, recall, recordResult, remember, saveMatch, takeMatch } from './save';
 import { canPlace, nearestSite, obstacleTo, openGround, power } from './sim/buildings';
+import { CHARTS, seabed, type ChartName } from './sim/charts';
 import { isDrowning } from './sim/combat';
 import { baseOf, cutOff } from './sim/haulers';
-import { basinMap, HIGH, STARTS, terrainAt, type GameMap } from './sim/map';
+import { HIGH, terrainAt, type GameMap } from './sim/map';
 import { createCrowd, createMatch, winner } from './sim/match';
 import { angleDelta } from './sim/movement';
 import { step } from './sim/step';
 import { tideAt, type Tide } from './sim/tide';
-import type { Command, Point, SimEvent, Unit } from './sim/world';
+import type { Command, Point, SimEvent, Unit, World } from './sim/world';
 import { hear, Mixer } from './sound/mixer';
 import type { SoundName } from './sound/sounds';
 
@@ -35,13 +36,28 @@ const resultPanel = byId('result');
 
 const debug = new URLSearchParams(location.search).has('debug');
 
-/** The bare seabed, for drawing. The world has its own copy with the wrecks and buildings stamped on it. */
-const map = basinMap();
+/** What to call each map, how it works, and what to say when its tide brings scrap. */
+const MAPS: Record<ChartName, { name: string; tip: string; washUp: string }> = {
+  basin: {
+    name: 'Basin',
+    tip: 'Tap a Hauler, then a wreck. The richest wrecks are where the tide comes in.',
+    washUp: 'The tide has washed up {} scrap on the middle island',
+  },
+  ridge: {
+    name: 'Ridge',
+    tip: 'The high road never floods. Each tide brings scrap to the wreck halfway along it, so have Haulers and an escort there when the warning sounds.',
+    washUp: 'The tide is bringing {} scrap to the middle of the road',
+  },
+};
+const otherChart = (): ChartName => (world.chart === 'basin' ? 'ridge' : 'basin');
+
 let crowd = false;
 let round = 0;
 /** A different match every time. Automated checks need the same ones again. */
 const newSeed = () => (debug ? CONFIG.sim.seed + round : Math.floor(Math.random() * 2 ** 31));
-let world = createMatch(newSeed());
+let world = createMatch(newSeed(), nextChart());
+/** The bare seabed, for drawing. The world has its own copy with the wrecks and buildings stamped on it. */
+let ground = seabed(world.chart);
 let rival = createRival(RIVAL, newSeed(), lastPlan(), nextRung());
 let outcome: ReturnType<typeof winner> = null;
 let losses = [0, 0];
@@ -98,12 +114,12 @@ function tick(): void {
   const events = step(world, orders);
   commands = [];
   effects.add(events.filter((event) => event.kind !== 'banked' || event.owner === PLAYER), performance.now());
+  const [was, now] = [tideAt(world.tick - 2).phase, tideAt(world.tick - 1).phase];
+  if (now !== was) turnOfTide(now);
   for (const event of events) {
     voice(event);
     report(event);
   }
-  const [was, now] = [tideAt(world.tick - 2).phase, tideAt(world.tick - 1).phase];
-  if (now !== was) turnOfTide(now);
   if (outcome === null) {
     outcome = winner(world);
     if (outcome !== null) showResult();
@@ -173,7 +189,7 @@ function report(event: SimEvent): void {
       return;
     }
     case 'washedUp':
-      say(`The tide has washed up ${event.amount} scrap on the middle island`);
+      say(MAPS[world.chart].washUp.replace('{}', String(event.amount)));
   }
 }
 
@@ -184,7 +200,11 @@ function keepMatch(): void {
 }
 
 function openMenu(): void {
-  byId('paused').textContent = `Paused at ${clockFace(world.tick / TICKS)}${crowd ? '' : `, rung ${rival.rung} of ${RUNGS}`}`;
+  const { name, tip } = MAPS[world.chart];
+  byId('paused').textContent = `${crowd ? 'Speed test' : `The ${name}`}, paused at ${clockFace(world.tick / TICKS)}`;
+  byId('map-tip').textContent = tip;
+  byId('rung-tip').textContent = `Rung ${rival.rung} of ${RUNGS}. Win and you go up one, lose and you drop two. Higher up, they run more Haulers and give orders faster.`;
+  byId('switch').textContent = `Go to the ${MAPS[otherChart()].name}`;
   menuPanel.hidden = false;
   keepMatch();
 }
@@ -192,13 +212,20 @@ function openMenu(): void {
 /** How to begin if this is your first match, and how hard it'll be if it isn't. */
 function welcome(): void {
   const isNew = crowd || !lastPlan();
-  say(isNew ? 'Your Haulers are at work. Build a Workshop to make fighters' : `Rung ${rival.rung} of ${RUNGS}. Your Haulers are at work`);
+  const { name } = MAPS[world.chart];
+  say(isNew ? 'Your Haulers are at work. Build a Workshop to make fighters' : `The ${name}, rung ${rival.rung} of ${RUNGS}. Your Haulers are at work`);
 }
 
-function restart(): void {
+/** Bring a match on screen, whether it's new or one you left. */
+function enter(match: World): void {
+  world = match;
+  ground = seabed(match.chart);
+}
+
+function restart(chart: ChartName): void {
   round++;
   dropMatch();
-  world = crowd ? createCrowd(newSeed()) : createMatch(newSeed());
+  enter(crowd ? createCrowd(newSeed()) : createMatch(newSeed(), chart));
   rival = createRival(RIVAL, newSeed(), rival.plan, nextRung());
   outcome = null;
   losses = [0, 0];
@@ -210,7 +237,7 @@ function restart(): void {
   controller.cancelPlan();
   resultPanel.hidden = true;
   menuPanel.hidden = true;
-  camera.centreOn(...STARTS[PLAYER]!);
+  camera.centreOn(...CHARTS[world.chart].starts[PLAYER]);
   welcome();
 }
 
@@ -237,17 +264,23 @@ function showLadder(from: number, to: number): void {
 
 function showResult(): void {
   byId('verdict').textContent = outcome === PLAYER ? 'You won' : outcome === RIVAL ? 'You lost' : 'Nobody left';
-  byId('tally').textContent = `${clockFace(world.tick / TICKS)} played. You lost ${losses[PLAYER]} units, they lost ${losses[RIVAL]}`;
+  byId('tally').textContent = `The ${MAPS[world.chart].name}, ${clockFace(world.tick / TICKS)}. You lost ${losses[PLAYER]} units, they lost ${losses[RIVAL]}`;
   byId('orders').textContent = `Their plan: ${THEIR_PLAN[rival.plan]}. Orders: you ${given[PLAYER]}, them ${given[RIVAL]}`;
   byId('record').textContent = '';
   byId('ladder').hidden = crowd;
   if (!crowd) {
     dropMatch();
     const from = nextRung();
-    const { won, lost, usualSeconds } = recordResult({ won: outcome === PLAYER, seconds: world.tick / TICKS, plan: rival.plan });
+    const { won, lost, usualSeconds } = recordResult({
+      won: outcome === PLAYER,
+      seconds: world.tick / TICKS,
+      plan: rival.plan,
+      chart: world.chart,
+    });
     byId('record').textContent = `So far: won ${won}, lost ${lost}. A usual match is ${clockFace(usualSeconds)}`;
     showLadder(from, nextRung());
   }
+  byId('again').textContent = crowd ? 'Play again' : `Play on the ${MAPS[nextChart()].name}`;
   mixer.play(outcome === PLAYER ? 'won' : 'lost');
   controller.cancelPlan();
   resultPanel.hidden = false;
@@ -341,12 +374,13 @@ pressable(byId<HTMLButtonElement>('alarm'), () => {
 });
 byId('menu').addEventListener('click', openMenu);
 byId('resume').addEventListener('click', () => (menuPanel.hidden = true));
-byId('restart').addEventListener('click', restart);
-byId('again').addEventListener('click', restart);
+byId('restart').addEventListener('click', () => restart(world.chart));
+byId('switch').addEventListener('click', () => restart(otherChart()));
+byId('again').addEventListener('click', () => restart(nextChart()));
 crowdButton.addEventListener('click', () => {
   crowd = !crowd;
   crowdButton.textContent = crowd ? 'Normal match' : '60-unit test';
-  restart();
+  restart(nextChart());
 });
 
 const soundButton = byId<HTMLButtonElement>('sound');
@@ -400,7 +434,7 @@ function clockFace(seconds: number): string {
 function showReadouts(tide: Tide, now: number): void {
   // How many of yours would be caught if the water came now.
   const exposed = view.units.filter(
-    (unit) => unit.owner === PLAYER && !CONFIG.units[unit.type].skims && terrainAt(map, unit.x, unit.y) !== HIGH,
+    (unit) => unit.owner === PLAYER && !CONFIG.units[unit.type].skims && terrainAt(ground, unit.x, unit.y) !== HIGH,
   ).length;
   setText('tide', `${tide.phase === 'flood' ? 'Flooded' : 'Tide in'} ${clockFace(tide.secondsLeft)}`);
   byId('tide').dataset.phase = tide.phase;
@@ -437,12 +471,13 @@ let running = false;
 let leaving = false;
 const saved = takeMatch();
 if (saved) {
-  ({ world, rival, losses, given } = saved);
+  enter(saved.world);
+  ({ rival, losses, given } = saved);
   camera.zoom = saved.look.zoom;
   camera.centreOn(saved.look.x, saved.look.y);
   openMenu();
 } else {
-  camera.centreOn(...STARTS[PLAYER]!);
+  camera.centreOn(...CHARTS[world.chart].starts[PLAYER]);
   welcome();
 }
 
@@ -482,7 +517,7 @@ function frame(now: number): void {
   controller.prune();
   renderer.draw({
     ...view,
-    map,
+    map: ground,
     open: openTiles(),
     shells,
     effects,

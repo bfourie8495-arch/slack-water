@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG, UNIT_TYPES, type BuildingType, type UnitType } from '../src/config';
 import { addBuilding, canPlace, nearestSite } from '../src/sim/buildings';
 import { gapTo, middleOf } from '../src/sim/footprint';
-import { flatMap, HIGH, isSolid, LOW, ROCK, stamp, STARTS, tileIndex, type GameMap } from '../src/sim/map';
+import { CHARTS } from '../src/sim/charts';
+import { flatMap, HIGH, isSolid, LOW, ROCK, stamp, tileIndex, type GameMap } from '../src/sim/map';
 import { createMatch } from '../src/sim/match';
 import { flowField } from '../src/sim/paths';
 import { nextRandom } from '../src/sim/rng';
@@ -156,7 +157,8 @@ describe('buildings and routes', () => {
 
   it.each([1, 2, 3])('however many you put up, no gap is too tight and no Base is cut off (%i)', (seed) => {
     const world = createMatch(seed);
-    const [home, away] = [tileIndex(world.map, STARTS[0]![0], STARTS[0]![1] - 3), tileIndex(world.map, ...STARTS[1]!)];
+    const [[x, y], theirs] = CHARTS.basin.starts;
+    const [home, away] = [tileIndex(world.map, x, y - 3), tileIndex(world.map, ...theirs)];
     expect(tightSpots(world.map)).toEqual([]);
     const before = flowField(world.map, 'ground', true, away).cost[home]!;
     let refused = 0;

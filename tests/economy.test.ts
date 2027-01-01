@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, type UnitType } from '../src/config';
 import { addBuilding, power } from '../src/sim/buildings';
+import type { ChartName } from '../src/sim/charts';
 import { gapTo } from '../src/sim/footprint';
 import { flatMap, parseMap, stamp, SILT } from '../src/sim/map';
 import { addWreck, createMatch } from '../src/sim/match';
@@ -227,21 +228,35 @@ describe('hauling and the tide', () => {
   });
 });
 
-it('leaving safety pays: the further out and the wetter, the more a Hauler earns, floods included', () => {
-  const income = (kind: Wreck['kind']) => {
-    const world = createMatch(1);
+describe('leaving safety pays', () => {
+  /** What the first crew brings home, starting as a flood drains away. */
+  const income = (chart: ChartName, kind: Wreck['kind'], seconds: number) => {
+    const world = createMatch(1, chart);
     world.units = world.units.filter(({ owner, type }) => owner === 0 && type === 'hauler');
     const wreck = world.wrecks.find((each) => each.kind === kind)!;
     wreck.scrap = 1e6;
     setClock(world, FLOOD + LENGTH);
     step(world, [gather(world.units, wreck)]);
-    // One whole turn of the tide.
-    return run(world, CONFIG.tide.cycleSeconds).reduce((sum, event) => sum + (event.kind === 'banked' ? event.amount : 0), 0);
+    return run(world, seconds).reduce((sum, event) => sum + (event.kind === 'banked' ? event.amount : 0), 0);
   };
-  const [home, causeway, basin, island] = (['home', 'causeway', 'basin', 'island'] as const).map(income) as [number, number, number, number];
-  expect(causeway).toBeGreaterThan(home * 1.1);
-  expect(Math.min(basin, island)).toBeGreaterThan(causeway * 1.05);
-  expect(basin).toBeGreaterThan(home * 1.3);
+  const { cycleSeconds } = CONFIG.tide;
+
+  it('on the Basin: the further out and the wetter, the more a Hauler earns, floods included', () => {
+    const kinds = ['home', 'causeway', 'basin', 'island'] as const;
+    const [home, causeway, basin, island] = kinds.map((kind) => income('basin', kind, cycleSeconds)) as [number, number, number, number];
+    expect(causeway).toBeGreaterThan(home * 1.1);
+    expect(Math.min(basin, island)).toBeGreaterThan(causeway * 1.05);
+    expect(basin).toBeGreaterThan(home * 1.3);
+  });
+
+  it('on the Ridge: the flats while they’re dry, and the middle when the tide comes', () => {
+    const kinds = ['home', 'inshore', 'offshore', 'ridge'] as const;
+    const dry = cycleSeconds - LENGTH - WARNING;
+    const [home, inshore, offshore, middle] = kinds.map((kind) => income('ridge', kind, dry)) as [number, number, number, number];
+    expect(inshore).toBeGreaterThan(home * 1.2);
+    expect(offshore).toBeGreaterThan(inshore * 1.2);
+    expect(middle).toBeGreaterThan(offshore);
+  });
 });
 
 describe('making units', () => {

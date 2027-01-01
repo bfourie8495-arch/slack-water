@@ -336,6 +336,7 @@ button:focus-visible {
 
   .panel ul {
     gap: 4px;
+    width: min(580px, 86vw);
     font-size: 14px;
   }
 }

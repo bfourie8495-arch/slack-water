@@ -1,7 +1,8 @@
 import { CONFIG, UNIT_TYPES, type BuildingType, type UnitType } from '../config';
 import { addBuilding } from './buildings';
+import { CHARTS, seabed, type ChartName } from './charts';
 import { baseOf, findWork } from './haulers';
-import { basinMap, HULK, stamp, STARTS, WRECK_SITES } from './map';
+import { HULK, stamp } from './map';
 import { honeycomb, roomFor } from './movement';
 import { nextRandom } from './rng';
 import { createWorld, spawnUnit, type World, type Wreck } from './world';
@@ -9,15 +10,16 @@ import { createWorld, spawnUnit, type World, type Wreck } from './world';
 export type Crew = Partial<Record<UnitType, number>>;
 
 /** A Base, a crew and some scrap each, and wrecks to fight over. */
-export function createMatch(seed: number, crew: Crew = CONFIG.match.crew): World {
-  const world = createWorld(seed, basinMap());
-  for (const site of WRECK_SITES) {
+export function createMatch(seed: number, chart: ChartName = 'basin', crew: Crew = CONFIG.match.crew): World {
+  const world = createWorld(seed, seabed(chart), chart);
+  const { starts, wrecks } = CHARTS[chart];
+  for (const site of wrecks) {
     const { width, height } = CONFIG.wrecks[site.kind];
     addWreck(world, { ...site, width, height });
     const twin = { ...site, left: world.map.width - site.left - width, top: world.map.height - site.top - height };
     if (twin.left !== site.left || twin.top !== site.top) addWreck(world, { ...twin, width, height });
   }
-  STARTS.forEach(([x, y], owner) => {
+  starts.forEach(([x, y], owner) => {
     const { size } = CONFIG.buildings.base;
     addBuilding(world, owner, 'base', x - size / 2, y - size / 2);
     world.scrap[owner] = CONFIG.economy.startScrap;
@@ -27,7 +29,8 @@ export function createMatch(seed: number, crew: Crew = CONFIG.match.crew): World
 }
 
 export function addWreck(world: World, site: Omit<Wreck, 'id' | 'scrap'>): Wreck {
-  const wreck: Wreck = { ...site, id: world.nextId++, scrap: CONFIG.wrecks[site.kind].scrap };
+  const { scrap, tidal } = CONFIG.wrecks[site.kind];
+  const wreck: Wreck = { ...site, id: world.nextId++, scrap: tidal ? 0 : scrap };
   world.wrecks.push(wreck);
   world.map = stamp(world.map, site, HULK);
   return wreck;
@@ -37,7 +40,7 @@ export function addWreck(world: World, site: Omit<Wreck, 'id' | 'scrap'>): Wreck
 function land(world: World, crew: Crew): void {
   const { map } = world;
   const roster = UNIT_TYPES.flatMap((type) => new Array<UnitType>(crew[type] ?? 0).fill(type));
-  const [x, y] = STARTS[0]!;
+  const [x, y] = CHARTS[world.chart].starts[0];
   const room = (px: number, py: number) => roomFor(map, 'ground', true, px, py, 0.9);
   const spots = honeycomb(map, { x, y }, roster.length, 1.7, room).map((spot) => ({
     x: spot.x + (nextRandom(world.rng) - 0.5) * 0.3,
@@ -55,8 +58,8 @@ function land(world: World, crew: Crew): void {
 
 /** Every unit both sides could ever have, all in one fight, for checking the frame rate. */
 export function createCrowd(seed: number): World {
-  const world = createMatch(seed, CONFIG.match.crowd);
-  const [baseX, baseY] = STARTS[0]!;
+  const world = createMatch(seed, 'basin', CONFIG.match.crowd);
+  const [baseX, baseY] = CHARTS[world.chart].starts[0];
   const extras: [BuildingType, number, number][] = [['workshop', -7, 5], ['generator', -7, -6], ['generator', 5, 4]];
   for (const [type, dx, dy] of extras) {
     const { size } = CONFIG.buildings[type];

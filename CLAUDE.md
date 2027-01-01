@@ -11,8 +11,10 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 - All stats and timings go in `src/config.ts`.
 - A building or wreck changes the world by making a new map (`stamp`), never by editing one: route tables are kept
   per map, so an edited map would leave stale routes.
-- `CONFIG.rival.rungs` is evenly spaced by measurement (DECISIONS.md has the curve). A change to the opponent, the units
-  or the map moves every rung, so measure them again.
+- `CONFIG.rival.rungs` is evenly spaced by measurement (DECISIONS.md has the curve), and the same rungs serve both maps. A
+  change to the opponent, the units or a map moves every rung, so measure them again.
+- Maps live in `src/sim/charts.ts`. A new one earns its place only if the tide does something different there: on the
+  Ridge at least 25% of fighters must be lost during floods. What to call a map and what to say about it is in `main.ts`.
 - Balance changes are measured, not guessed: play a few dozen matches in a script before and after, and compare armies
   at the size of a real battle, about 1,900 scrap a side. A rule for the opponent that doesn't earn its place comes out.
 - 20 ticks a second, seeded random numbers, interpolated rendering. World state stays plain JSON.
@@ -24,6 +26,7 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 - Flow-field pathfinding, recalculated when the tide or buildings change.
 - Target 60fps with 60 units on a mid-range phone.
 - Touch targets at least 44px. Nothing important in the bottom corners.
+- A test file that plays long matches gets split, so that its parts run at the same time (see `tests/fair-play.ts`).
 - Log key decisions in DECISIONS.md: what, why, what was rejected. New ideas go in LATER.md.
 - Challenge anything outside v1 before building it.
 - Stop after each milestone, say what to test on the phone, and wait for feedback. A milestone isn't done until
@@ -51,4 +54,5 @@ v1 is complete. Anything more comes from LATER.md, and only once the player has 
 Since then, asked for by the player:
 - A stronger opponent with four plans. **Done.** "Looking really good", four wins in the first five matches.
 - An opponent that keeps up with them, on a ladder of ten rungs. **Built,** waiting for feedback from the phone.
-- More maps. Asked about, not decided. See LATER.md.
+- A second map, the Ridge, where floods bring the fighting instead of stopping it ("the map is a bit stale now"). It came
+  in place of gun towers. **Built,** waiting for feedback from the phone.

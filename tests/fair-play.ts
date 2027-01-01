@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRival, planAt, rivalOrders, type Rival } from '../src/ai/rival';
 import { CONFIG } from '../src/config';
 import { power } from '../src/sim/buildings';
+import type { ChartName } from '../src/sim/charts';
 import { baseOf } from '../src/sim/haulers';
 import { createMatch } from '../src/sim/match';
 import { step } from '../src/sim/step';
@@ -14,8 +15,8 @@ const R = CONFIG.rival;
 
 /** Two rivals play each other. `each` sees the one being checked and its orders, just before they're carried out. */
 type Each = (world: World, rival: Rival, orders: Command[]) => void;
-function duelOn(rung: number, seconds: number, seed: number, each: Each): World {
-  const world = createMatch(seed);
+function duelOn(chart: ChartName, rung: number, seconds: number, seed: number, each: Each): World {
+  const world = createMatch(seed, chart);
   const [other, rival] = [createRival(0, seed * 7), createRival(1, seed, undefined, rung)];
   for (let t = 0; t < seconds * TICKS && baseOf(world, 0) && baseOf(world, 1); t++) {
     const theirs = rivalOrders(other, world);
@@ -29,9 +30,9 @@ function duelOn(rung: number, seconds: number, seed: number, each: Each): World 
 /** A copy of its memory, free to look again right now. */
 const awake = (rival: Rival): Rival => ({ ...structuredClone(rival), readyAt: 0 });
 
-// Harder must never mean crooked, so the top of the ladder is held to the same rules as the opponent it starts with.
-describe.each([R.firstRung, R.rungs.length])('the rival on rung %i', (rung) => {
-  const duel = (seconds: number, seed: number, each: Each) => duelOn(rung, seconds, seed, each);
+/** Each map and rung checked has a file of its own, so they can all run at once: these are long matches. */
+export const fairPlay = (chart: ChartName, rung: number) => describe(`the rival on the ${chart}, rung ${rung}`, () => {
+  const duel = (seconds: number, seed: number, each: Each) => duelOn(chart, rung, seconds, seed, each);
 
   it('gives one order at a time and never faster than a person could', () => {
     const times: number[] = [];
@@ -85,6 +86,7 @@ describe.each([R.firstRung, R.rungs.length])('the rival on rung %i', (rung) => {
 
   it('pays your prices, and stays within the same power limit', () => {
     let bought = 0;
+    const army = new Set<string>();
     const world = duel(420, 1, (now, _, orders) => {
       const { running, ordered, limit } = power(now, 1);
       expect(running + ordered).toBeLessThanOrEqual(limit);
@@ -96,17 +98,20 @@ describe.each([R.firstRung, R.rungs.length])('the rival on rung %i', (rung) => {
         const { cost } = order.kind === 'make' ? CONFIG.units[order.type] : CONFIG.buildings[order.type];
         expect(after.scrap[1]).toBe(now.scrap[1]! + banked - cost);
         bought++;
+        if (order.kind === 'make' && order.type !== 'hauler') army.add(order.type);
       }
     });
     expect(bought).toBeGreaterThan(25);
     const own = world.buildings.filter(({ owner }) => owner === 1).map(({ type }) => type);
     expect(own).toEqual(expect.arrayContaining(['base', 'workshop', 'generator']));
-    const army = world.units.filter(({ owner, type }) => owner === 1 && type !== 'hauler');
-    expect(new Set(army.map(({ type }) => type)).size).toBe(3);
+    expect(army.size).toBe(3);
   });
 
   it('attacks at most once for each tide, and never with more than the wave it’s allowed', () => {
     let attacks = 0;
+    // On the Ridge it comes with the tide, from the warning on. On the Basin it waits for the water to go.
+    const { firstFloodSeconds, cycleSeconds, floodSeconds, warningSeconds } = CONFIG.tide;
+    const withTide = R.on[chart].attackWithTide;
     // As many matches as it takes to see enough attacks, so a change to the balance doesn't empty this test.
     for (let seed = 1; attacks < 5 && seed <= 8; seed++) {
       const spells = new Set<number>();
@@ -115,11 +120,12 @@ describe.each([R.firstRung, R.rungs.length])('the rival on rung %i', (rung) => {
         const { mission } = rival;
         if (mission?.kind === 'attack' && was?.kind !== 'attack') {
           const seconds = world.tick / TICKS;
-          const spell = Math.floor((seconds - CONFIG.tide.firstFloodSeconds) / CONFIG.tide.cycleSeconds);
+          const spell = Math.floor((seconds - firstFloodSeconds + (withTide ? warningSeconds : 0)) / cycleSeconds);
           const plan = planAt(rival, seconds);
-          expect(seconds).toBeGreaterThanOrEqual(plan.firstAttack);
+          expect(seconds).toBeGreaterThanOrEqual(plan.firstAttack - (withTide ? warningSeconds + floodSeconds : 0));
           expect(spells.has(spell)).toBe(false);
-          expect(mission.party.length).toBeLessThanOrEqual(plan.wave + ((seconds - plan.firstAttack) / 60) * R.wavePerMinute);
+          const late = Math.max(0, seconds - plan.firstAttack);
+          expect(mission.party.length).toBeLessThanOrEqual(plan.wave + (late / 60) * R.wavePerMinute);
           spells.add(spell);
           attacks++;
         }

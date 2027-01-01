@@ -200,6 +200,22 @@ describe('wrecks and buildings', () => {
     ]);
   });
 
+  it('sends them to wait at a wreck the tide will fill, but not at one that’s used up', () => {
+    const middle = addWreck(world, { kind: 'ridge', left: 30, top: 27, width: 4, height: 2 });
+    tapGround(32, 28, 0);
+    controller.selection.add(1);
+    tapGround(32, 28, 500);
+    expect(orders).toEqual([{ kind: 'gather', player: 0, unitIds: [1], wreckId: middle.id }]);
+    wreck.scrap = 0;
+    tapGround(39.5, 18, 1000);
+    expect(orders).toHaveLength(1);
+    expect(said).toEqual([
+      'Empty. The tide fills it when the warning sounds',
+      'Empty until the next warning. They’ll wait there',
+      'Nothing left in this wreck',
+    ]);
+  });
+
   it('attacks an enemy building with the fighters only', () => {
     [1, 2].forEach((id) => controller.selection.add(id));
     tapGround(39, 23, 0);
