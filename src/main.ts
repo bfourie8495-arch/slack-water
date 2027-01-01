@@ -8,7 +8,7 @@ import { fetchNewest, offerInstall, VERSION } from './offline';
 import { Camera } from './render/camera';
 import { Effects } from './render/effects';
 import { Renderer } from './render/renderer';
-import { dropMatch, lastPlan, recall, recordResult, remember, saveMatch, takeMatch } from './save';
+import { dropMatch, lastPlan, nextRung, recall, recordResult, remember, saveMatch, takeMatch } from './save';
 import { canPlace, nearestSite, obstacleTo, openGround, power } from './sim/buildings';
 import { isDrowning } from './sim/combat';
 import { baseOf, cutOff } from './sim/haulers';
@@ -24,6 +24,7 @@ import type { SoundName } from './sound/sounds';
 const PLAYER = 0;
 const RIVAL = 1;
 const TICKS = CONFIG.sim.ticksPerSecond;
+const RUNGS = CONFIG.rival.rungs.length;
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const canvas = byId<HTMLCanvasElement>('game');
@@ -41,7 +42,7 @@ let round = 0;
 /** A different match every time. Automated checks need the same ones again. */
 const newSeed = () => (debug ? CONFIG.sim.seed + round : Math.floor(Math.random() * 2 ** 31));
 let world = createMatch(newSeed());
-let rival = createRival(RIVAL, newSeed(), lastPlan());
+let rival = createRival(RIVAL, newSeed(), lastPlan(), nextRung());
 let outcome: ReturnType<typeof winner> = null;
 let losses = [0, 0];
 /** Orders each side has given. */
@@ -183,16 +184,22 @@ function keepMatch(): void {
 }
 
 function openMenu(): void {
-  byId('paused').textContent = `Paused at ${clockFace(world.tick / TICKS)}`;
+  byId('paused').textContent = `Paused at ${clockFace(world.tick / TICKS)}${crowd ? '' : `, rung ${rival.rung} of ${RUNGS}`}`;
   menuPanel.hidden = false;
   keepMatch();
+}
+
+/** How to begin if this is your first match, and how hard it'll be if it isn't. */
+function welcome(): void {
+  const isNew = crowd || !lastPlan();
+  say(isNew ? 'Your Haulers are at work. Build a Workshop to make fighters' : `Rung ${rival.rung} of ${RUNGS}. Your Haulers are at work`);
 }
 
 function restart(): void {
   round++;
   dropMatch();
   world = crowd ? createCrowd(newSeed()) : createMatch(newSeed());
-  rival = createRival(RIVAL, newSeed(), rival.plan);
+  rival = createRival(RIVAL, newSeed(), rival.plan, nextRung());
   outcome = null;
   losses = [0, 0];
   given = [0, 0];
@@ -204,7 +211,7 @@ function restart(): void {
   resultPanel.hidden = true;
   menuPanel.hidden = true;
   camera.centreOn(...STARTS[PLAYER]!);
-  say('Your Haulers are at work. Build a Workshop to make fighters');
+  welcome();
 }
 
 /** Told once it's over, so the next one is easier to spot. */
@@ -215,15 +222,31 @@ const THEIR_PLAN: Record<PlanName, string> = {
   hoard: 'one huge army',
 };
 
+/** A bar for each rung, and where this match has moved you. */
+function showLadder(from: number, to: number): void {
+  const bars = CONFIG.rival.rungs.map((_, i) => {
+    const bar = document.createElement('i');
+    bar.style.height = `${8 + i * 2}px`;
+    if (i < to) bar.className = i < from ? 'held' : 'gained';
+    else if (i < from) bar.className = 'lost';
+    return bar;
+  });
+  const way = to > from ? 'Up to' : to < from ? 'Down to' : 'Still on';
+  byId('ladder').replaceChildren(...bars, `${way} rung ${to} of ${RUNGS}`);
+}
+
 function showResult(): void {
   byId('verdict').textContent = outcome === PLAYER ? 'You won' : outcome === RIVAL ? 'You lost' : 'Nobody left';
   byId('tally').textContent = `${clockFace(world.tick / TICKS)} played. You lost ${losses[PLAYER]} units, they lost ${losses[RIVAL]}`;
   byId('orders').textContent = `Their plan: ${THEIR_PLAN[rival.plan]}. Orders: you ${given[PLAYER]}, them ${given[RIVAL]}`;
   byId('record').textContent = '';
+  byId('ladder').hidden = crowd;
   if (!crowd) {
     dropMatch();
+    const from = nextRung();
     const { won, lost, usualSeconds } = recordResult({ won: outcome === PLAYER, seconds: world.tick / TICKS, plan: rival.plan });
     byId('record').textContent = `So far: won ${won}, lost ${lost}. A usual match is ${clockFace(usualSeconds)}`;
+    showLadder(from, nextRung());
   }
   mixer.play(outcome === PLAYER ? 'won' : 'lost');
   controller.cancelPlan();
@@ -420,7 +443,7 @@ if (saved) {
   openMenu();
 } else {
   camera.centreOn(...STARTS[PLAYER]!);
-  say('Your Haulers are at work. Build a Workshop to make fighters');
+  welcome();
 }
 
 /** Hold the clock whenever a panel covers the game. Upright, that's the one asking you to turn your phone. */

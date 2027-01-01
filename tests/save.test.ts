@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRival, rivalOrders } from '../src/ai/rival';
 import { CONFIG } from '../src/config';
-import { lastPlan, recall, recordResult, remember, saveMatch, takeMatch, type Save } from '../src/save';
+import { lastPlan, nextRung, recall, recordResult, remember, saveMatch, takeMatch, type Save } from '../src/save';
 import { createMatch } from '../src/sim/match';
 import { step } from '../src/sim/step';
+
+const { rungs, firstRung } = CONFIG.rival;
 
 let shelf: Map<string, string>;
 beforeEach(() => {
@@ -42,12 +44,14 @@ describe('a saved match', () => {
     expect(takeMatch()).toBeNull();
   });
 
-  it('still opens if it’s from before the opponent had plans', () => {
+  it('still opens if it’s from before the opponent had plans, or before there was a ladder', () => {
     const { rival, ...rest } = fresh();
-    const { plan: _, ...before } = rival;
+    const { plan, rung: _, ...before } = rival;
+    remember('match', { shape: 2, ...rest, rival: { ...before, plan } });
+    expect(takeMatch()!.rival).toEqual({ ...before, plan, rung: firstRung });
     remember('match', { shape: 1, ...rest, rival: before });
     const match = takeMatch()!;
-    expect(match.rival).toEqual({ ...before, plan: 'siege' });
+    expect(match.rival).toEqual({ ...before, plan: 'siege', rung: firstRung });
     for (let tick = 0; tick < 60 * CONFIG.sim.ticksPerSecond; tick++) step(match.world, rivalOrders(match.rival, match.world));
     expect(match.world.units.length).toBeGreaterThan(rest.world.units.length);
   });
@@ -64,6 +68,7 @@ describe('a phone that won’t remember', () => {
     shelf.set('slack-water-match', '{"shape":1,');
     shelf.set('slack-water-results', '"hello"');
     expect(takeMatch()).toBeNull();
+    expect(nextRung()).toBe(firstRung);
     expect(recordResult({ won: true, seconds: 60 })).toEqual({ won: 1, lost: 0, usualSeconds: 60 });
   });
 
@@ -75,6 +80,43 @@ describe('a phone that won’t remember', () => {
     expect(() => saveMatch(fresh())).not.toThrow();
     expect(takeMatch()).toBeNull();
     expect(recall('sound-off')).toBeNull();
+  });
+});
+
+describe('your rung', () => {
+  const finish = (won: boolean) => {
+    recordResult({ won, seconds: 600, plan: 'siege' });
+    return nextRung();
+  };
+
+  it('goes up one for a win and down two for a loss', () => {
+    expect(nextRung()).toBe(firstRung);
+    expect([true, true, false, true].map(finish)).toEqual([firstRung + 1, firstRung + 2, firstRung, firstRung + 1]);
+  });
+
+  it('stays on the ladder at both ends', () => {
+    expect(rungs.map(() => finish(true)).at(-1)).toBe(rungs.length);
+    expect(finish(false)).toBe(rungs.length - 2);
+    expect(rungs.map(() => finish(false)).at(-1)).toBe(1);
+    expect(finish(true)).toBe(2);
+  });
+
+  it('counts matches from before there was a ladder, but not ones against an easier opponent', () => {
+    const old = [1, 2, 3, 4].map(() => ({ won: true, seconds: 640 }));
+    remember('results', old);
+    expect(nextRung()).toBe(firstRung);
+    const since = [false, true, true, true, true].map((won) => ({ won, seconds: 600, plan: 'raid' }));
+    remember('results', [...old, ...since]);
+    expect(nextRung()).toBe(firstRung + 2);
+    expect(finish(true)).toBe(firstRung + 3);
+  });
+
+  it('doesn’t move when the oldest results are forgotten', () => {
+    for (let i = 0; i < 99; i++) finish(true);
+    // The hundredth match, and then one that pushes the first off the end.
+    expect(finish(false)).toBe(rungs.length - 2);
+    expect(finish(true)).toBe(rungs.length - 1);
+    expect((recall('results') as unknown[]).length).toBe(100);
   });
 });
 

@@ -1,4 +1,5 @@
 import type { PlanName, Rival } from './ai/rival';
+import { CONFIG } from './config';
 import type { World } from './sim/world';
 
 // What the phone remembers between visits. If the browser won't allow it, nothing is remembered and nothing breaks.
@@ -42,7 +43,7 @@ export interface Save {
  * Raise this whenever a match gains, loses or renames anything. Older saves are then dropped, not misread, unless
  * takeMatch() can bring them up to date.
  */
-const SHAPE = 2;
+const SHAPE = 3;
 
 export const saveMatch = (save: Save): void => remember('match', { shape: SHAPE, ...save });
 export const dropMatch = (): void => forget('match');
@@ -54,9 +55,11 @@ export const dropMatch = (): void => forget('match');
 export function takeMatch(): Save | null {
   const save = recall('match') as (Save & { shape: number }) | null;
   dropMatch();
-  // From before the opponent had plans. Any will do, and nobody should lose a match to an update.
-  if (save?.shape === 1) return { ...save, rival: { ...save.rival, plan: 'siege' } };
-  return save?.shape === SHAPE ? save : null;
+  if (!save || ![1, 2, SHAPE].includes(save.shape)) return null;
+  // Nobody should lose a match to an update. Before 2 the opponent had no plan, and any will do. Before 3 there was no
+  // ladder, and it played as it does where the ladder starts.
+  const missing = { plan: 'siege' as const, rung: CONFIG.rival.firstRung };
+  return { ...save, rival: { ...missing, ...save.rival } };
 }
 
 // --- How you've done ---------------------------------------------------------------------------
@@ -66,6 +69,8 @@ interface Result {
   seconds: number;
   /** What the opponent had in mind. Results from before it had plans don't say. */
   plan?: PlanName;
+  /** The rung you were on. Results from before there was a ladder don't say. */
+  rung?: number;
 }
 
 function results(): Result[] {
@@ -76,9 +81,23 @@ function results(): Result[] {
 /** What it did in the last match you finished, so it does something else in the next, even if you've been away. */
 export const lastPlan = (): PlanName | undefined => results().at(-1)?.plan;
 
+/**
+ * The rung your next match is on. It's worked out from your results, so the two can't disagree. Matches from before
+ * there was a ladder count if they were against this opponent, and not if they were against the one before.
+ */
+export function nextRung(): number {
+  const { rungs, firstRung, climb } = CONFIG.rival;
+  let rung: number = firstRung;
+  for (const { won, plan, rung: was = rung } of results()) {
+    if (plan) rung = Math.min(rungs.length, Math.max(1, was + (won ? climb.won : climb.lost)));
+  }
+  return rung;
+}
+
 /** Add a finished match, and sum up every one so far. */
-export function recordResult(result: Result): { won: number; lost: number; usualSeconds: number } {
-  const all = [...results(), result].slice(-100);
+export function recordResult(result: Omit<Result, 'rung'>): { won: number; lost: number; usualSeconds: number } {
+  // Each one remembers its rung, so it makes no difference when the oldest are forgotten.
+  const all = [...results(), { ...result, rung: nextRung() }].slice(-100);
   remember('results', all);
   const lengths = all.map(({ seconds }) => seconds).sort((a, b) => a - b);
   const won = all.filter((each) => each.won).length;

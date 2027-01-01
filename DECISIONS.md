@@ -334,7 +334,8 @@ Why: hunting six Lobbers took six orders, which is what made Skimmers so hard to
 | Good | 13 of 16 | 9 of 16 |
 | Good, mostly Lobbers | 16 of 16 | 10 of 16 |
 
-Scripts don't learn, and a person does. If it's now too hard, `secondsPerOrder` is the setting to change.
+Scripts don't learn, and a person does. If it's now too hard, `secondsPerOrder` is the setting to change. (Since then,
+the ladder changes it for you: see the end of this file.)
 
 **Its Haulers hide behind the Base when every road to scrap is dangerous.**
 A screenshot from the phone showed seven of them parked while the sea was dry. It looks idle, so it was tested, 80
@@ -381,3 +382,48 @@ was put away and never offered again. Milestone 5 tested one update, never two i
 **Choosing where a building goes says what it will do for you.**
 Why: the player had 29 of 30 units and two more Generators going up, which couldn't add any.
 Rejected: refusing a Generator you don't need. A spare keeps you at 30 if one is destroyed.
+
+## After v1: an opponent that keeps up with the player
+
+**Ten rungs. Up one for a win, down two for a loss.**
+Why: the player has outgrown two fixed opponents. At those steps you stop moving once you win twice for every loss, so it
+settles at about two wins in three for anyone. Worked through with the measured odds, that's 66% for a player as good as
+the better scripts, and 67% for one with twice their odds.
+The rung is on the result card, in the pause menu and in the first message of a match. It has to be: once the wins are
+held at two in three, the running count says nothing, and the rung is the score.
+Rejected: choosing a difficulty by hand. You'd have to know which one suits you, and it wouldn't move as you improve. And
+one down for a loss, which settles at losing half.
+
+**The rung is worked out from your results, not kept beside them.**
+Each result remembers the rung it was played on, as a ledger line might its opening balance. So the two can't disagree,
+and nothing moves when the oldest of the hundred is forgotten. Matches already played against this opponent count, which
+starts the player on rung 6 after four wins and a loss. Matches against the one before don't. Restarting a match doesn't
+count either way.
+
+**A rung changes two things: how many Haulers it runs, and how long it takes between orders.**
+Nothing else. It pays the same prices, sees what you could see and has the same 30 places, and the fairness tests run on
+the top rung as well. Even there it gives about 12 orders a minute, and the player gives 15 to 18.
+Rejected: free scrap, cheaper units, or a better view for the harder rungs. That's losing to a cheat.
+
+**The rungs are spaced by measurement. The first try was a guess, and it was wrong.**
+The three better scripts won 46%, 44% and 44% on rungs 6 to 8, then 15% on rung 9: a flat stretch, then a wall. So one
+curve was fitted through the 912 matches played by then. One more Hauler is worth about the same as 0.75 seconds off
+each order. Neither helps beyond four more Haulers or 3.5 seconds, so that's the top. From rung 4 up, each rung is now
+one of those steps. Rungs 6 to 9 were then checked on 288 new matches, and those are the ones in the table.
+
+| Rung | More Haulers | Seconds an order | Curve says | Scripts won |
+| --- | --- | --- | --- | --- |
+| 1 | -2 | 8 | 97% | 46 of 48 |
+| 2 | -1 | 7 | 93% | 43 of 48 |
+| 3 | 0 | 6 | 83% | 42 of 48 |
+| 4, where it starts | 0 | 5 | 75% | 69 of 96 |
+| 5 | 1 | 5 | 66% | 28 of 48 |
+| 6 | 2 | 5 | 56% | 40 of 72 |
+| 7 | 2 | 4.25 | 46% | 39 of 72 |
+| 8 | 3 | 4.25 | 36% | 27 of 72 |
+| 9 | 4 | 4.25 | 27% | 24 of 72 |
+| 10 | 4 | 3.5 | 20% | 7 of 48 |
+
+The casual script won 13, 9, 9 and 4 of 16 on rungs 1 to 4, so a beginner has somewhere to settle too.
+
+**What it can't do:** get cleverer. If the player reaches rung 10 and stays there, it needs new ideas, not more rungs.

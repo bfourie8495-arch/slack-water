@@ -13,9 +13,10 @@ const TICKS = CONFIG.sim.ticksPerSecond;
 const R = CONFIG.rival;
 
 /** Two rivals play each other. `each` sees the one being checked and its orders, just before they're carried out. */
-function duel(seconds: number, seed: number, each: (world: World, rival: Rival, orders: Command[]) => void): World {
+type Each = (world: World, rival: Rival, orders: Command[]) => void;
+function duelOn(rung: number, seconds: number, seed: number, each: Each): World {
   const world = createMatch(seed);
-  const [other, rival] = [createRival(0, seed * 7), createRival(1, seed)];
+  const [other, rival] = [createRival(0, seed * 7), createRival(1, seed, undefined, rung)];
   for (let t = 0; t < seconds * TICKS && baseOf(world, 0) && baseOf(world, 1); t++) {
     const theirs = rivalOrders(other, world);
     const orders = rivalOrders(rival, world);
@@ -28,7 +29,10 @@ function duel(seconds: number, seed: number, each: (world: World, rival: Rival, 
 /** A copy of its memory, free to look again right now. */
 const awake = (rival: Rival): Rival => ({ ...structuredClone(rival), readyAt: 0 });
 
-describe('the rival', () => {
+// Harder must never mean crooked, so the top of the ladder is held to the same rules as the opponent it starts with.
+describe.each([R.firstRung, R.rungs.length])('the rival on rung %i', (rung) => {
+  const duel = (seconds: number, seed: number, each: Each) => duelOn(rung, seconds, seed, each);
+
   it('gives one order at a time and never faster than a person could', () => {
     const times: number[] = [];
     duel(420, 1, (world, _, orders) => {
@@ -37,8 +41,9 @@ describe('the rival', () => {
     });
     const gaps = times.slice(1).map((time, i) => time - times[i]!);
     expect(times.length).toBeGreaterThan(50);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(R.secondsPerOrder * 0.6 - 0.05);
-    expect(times.length / 7).toBeLessThan((60 / R.secondsPerOrder) * 1.1);
+    const { secondsPerOrder } = R.rungs[rung - 1]!;
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(secondsPerOrder * 0.6 - 0.05);
+    expect(times.length / 7).toBeLessThan((60 / secondsPerOrder) * 1.1);
   });
 
   it('only gives orders to its own side, and never touches the world itself', () => {
@@ -74,7 +79,8 @@ describe('the rival', () => {
       expect(tempted).toEqual(honest);
       given += orders.length;
     });
-    expect(given).toBeGreaterThan(200);
+    // At the top it fills its 30 places sooner, and then there's less to ask for.
+    expect(given).toBeGreaterThan(150);
   });
 
   it('pays your prices, and stays within the same power limit', () => {

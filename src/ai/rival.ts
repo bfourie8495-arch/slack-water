@@ -27,6 +27,8 @@ export interface Rival {
   player: number;
   /** What it has in mind for this match. */
   plan: PlanName;
+  /** How hard it plays: its place on the ladder, counting from 1. */
+  rung: number;
   /** The tick it can next give an order. */
   readyAt: number;
   /** Orders given so far. Its attention swings between the army and the base. */
@@ -46,13 +48,16 @@ export interface Rival {
 }
 
 /** `last` is what it did in the match before, so it never does the same twice running. */
-export function createRival(player: number, seed: number, last?: PlanName): Rival {
+export function createRival(player: number, seed: number, last?: PlanName, rung: number = CONFIG.rival.firstRung): Rival {
   const rng = createRng(seed);
   const patience = nextRandom(rng);
   const plans = (Object.keys(CONFIG.rival.plans) as PlanName[]).filter((name) => name !== last);
   const plan = plans[Math.floor(nextRandom(rng) * plans.length)]!;
-  return { player, plan, readyAt: 0, orders: 0, rng, patience, mission: null, raidAfter: 0, attackAfter: 0, shunned: {} };
+  return { player, plan, rung, readyAt: 0, orders: 0, rng, patience, mission: null, raidAfter: 0, attackAfter: 0, shunned: {} };
 }
+
+/** What its place on the ladder changes. */
+export const rungOf = ({ rung }: Rival) => CONFIG.rival.rungs[rung - 1]!;
 
 /** What it's working to by now. */
 export function planAt({ plan }: Rival, seconds: number) {
@@ -71,9 +76,8 @@ export function rivalOrders(rival: Rival, world: World): Command[] {
   if (rival.orders % 2 === 1 && rival.mission?.kind !== 'raid') duties.reverse();
   const order = escapeTide(scene) ?? duties[0]!(rival, scene) ?? duties[1]!(rival, scene);
   if (order) rival.orders++;
-  const { secondsPerOrder, lookSeconds } = CONFIG.rival;
   // Nobody gives orders to a metronome.
-  const pause = order ? secondsPerOrder * (0.6 + 0.8 * nextRandom(rival.rng)) : lookSeconds;
+  const pause = order ? rungOf(rival).secondsPerOrder * (0.6 + 0.8 * nextRandom(rival.rng)) : CONFIG.rival.lookSeconds;
   rival.readyAt = world.tick + Math.round(pause * CONFIG.sim.ticksPerSecond);
   return order ? [order] : [];
 }

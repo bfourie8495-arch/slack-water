@@ -266,8 +266,27 @@ export const CONFIG = {
         raid: { toll: 2, rest: 60 }, lasts: Infinity, then: 'hoard',
       },
     },
-    /** It gives one order, then needs this long. Telling a whole group one thing is one order, the same as for you. */
-    secondsPerOrder: 5,
+    /**
+     * The ladder, gentlest first. It's the same opponent under the same rules all the way up. Higher rungs run more
+     * Haulers than the plan says, and take less time between orders. Telling a whole group one thing is one order, the
+     * same as for you.
+     */
+    rungs: [
+      { moreHaulers: -2, secondsPerOrder: 8 },
+      { moreHaulers: -1, secondsPerOrder: 7 },
+      { moreHaulers: 0, secondsPerOrder: 6 },
+      { moreHaulers: 0, secondsPerOrder: 5 },
+      { moreHaulers: 1, secondsPerOrder: 5 },
+      { moreHaulers: 2, secondsPerOrder: 5 },
+      { moreHaulers: 2, secondsPerOrder: 4.25 },
+      { moreHaulers: 3, secondsPerOrder: 4.25 },
+      { moreHaulers: 4, secondsPerOrder: 4.25 },
+      { moreHaulers: 4, secondsPerOrder: 3.5 },
+    ],
+    /** Where the ladder starts, counting from 1: the opponent as it was before there was one. */
+    firstRung: 4,
+    /** Rungs you move after a match. Up one and down two settles where you win two matches in three. */
+    climb: { won: 1, lost: -2 },
     /** With nothing to do, it looks again this often. */
     lookSeconds: 1,
     /** Every wave can be this much bigger for each minute since its first attack. */

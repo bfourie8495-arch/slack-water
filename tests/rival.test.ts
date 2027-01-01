@@ -13,8 +13,9 @@ import { setClock } from './helpers';
 const TICKS = CONFIG.sim.ticksPerSecond;
 const R = CONFIG.rival;
 const { warningSeconds: WARNING, floodSeconds: LENGTH, cycleSeconds: CYCLE } = CONFIG.tide;
+const PACE = R.rungs[R.firstRung - 1]!.secondsPerOrder;
 /** Long enough for it to get round to something: the order it's busy with, one for the army, one for the base. */
-const NOTICE = R.secondsPerOrder * 3;
+const NOTICE = PACE * 3;
 /** When the second and third floods begin. */
 const [SECOND, THIRD] = [1, 2].map((n) => CONFIG.tide.firstFloodSeconds + n * CYCLE) as [number, number];
 
@@ -96,6 +97,41 @@ describe('the rival’s plan', () => {
     expect(Math.max(rush.skimmers, siege.skimmers, hoard.skimmers)).toBeLessThan(raid.skimmers);
     expect(siege.lobbers).toBeGreaterThan(Math.max(rush.lobbers, raid.lobbers));
     expect(hoard.haulers).toBeGreaterThan(rush.haulers);
+  });
+});
+
+describe('the ladder', () => {
+  const steps = R.rungs.slice(1).map((rung, i) => [R.rungs[i]!, rung] as const);
+
+  it('gets harder with every rung, in Haulers, in pace or in both', () => {
+    for (const [below, above] of steps) {
+      expect(above.moreHaulers).toBeGreaterThanOrEqual(below.moreHaulers);
+      expect(above.secondsPerOrder).toBeLessThanOrEqual(below.secondsPerOrder);
+      expect(above).not.toEqual(below);
+    }
+  });
+
+  it('starts at the opponent you already know', () => {
+    expect(R.rungs[R.firstRung - 1]).toEqual({ moreHaulers: 0, secondsPerOrder: 5 });
+    expect(createRival(1, 1).rung).toBe(R.firstRung);
+  });
+
+  it('shows in the match: more Haulers and more orders at the top than at the bottom', () => {
+    const playAt = (rung: number) => {
+      world = createMatch(5);
+      rival = createRival(1, 5, undefined, rung);
+      rival.plan = 'siege';
+      let orders = 0;
+      play(240, (given) => void (orders += given.length));
+      return { haulers: crew(1).length, orders };
+    };
+    const [bottom, middle, top] = [1, R.firstRung, R.rungs.length].map(playAt) as [ReturnType<typeof playAt>, ReturnType<typeof playAt>, ReturnType<typeof playAt>];
+    const { haulers } = R.plans.siege;
+    expect(bottom.haulers).toBe(haulers + R.rungs[0]!.moreHaulers);
+    expect(middle.haulers).toBe(haulers);
+    expect(top.haulers).toBe(haulers + R.rungs.at(-1)!.moreHaulers);
+    expect(middle.orders).toBeGreaterThan(bottom.orders);
+    expect(top.orders).toBeGreaterThan(middle.orders);
   });
 });
 
@@ -239,7 +275,7 @@ describe('the rival’s judgement', () => {
     const late = arrived.get('skimmer')! - arrived.get('bulwark')!;
     // Never out in front. Behind is fine, by as long as it takes to be told.
     expect(late).toBeGreaterThan(-1);
-    expect(late).toBeLessThan(R.secondsPerOrder * 1.5);
+    expect(late).toBeLessThan(PACE * 1.5);
   });
 
   it('waits behind its Base when it’s outnumbered, so you have to come past the gun, and in front when it isn’t', () => {

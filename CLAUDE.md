@@ -11,6 +11,8 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 - All stats and timings go in `src/config.ts`.
 - A building or wreck changes the world by making a new map (`stamp`), never by editing one: route tables are kept
   per map, so an edited map would leave stale routes.
+- `CONFIG.rival.rungs` is evenly spaced by measurement (DECISIONS.md has the curve). A change to the opponent, the units
+  or the map moves every rung, so measure them again.
 - Balance changes are measured, not guessed: play a few dozen matches in a script before and after, and compare armies
   at the size of a real battle, about 1,900 scrap a side. A rule for the opponent that doesn't earn its place comes out.
 - 20 ticks a second, seeded random numbers, interpolated rendering. World state stays plain JSON.
@@ -46,6 +48,7 @@ Original single-player RTS for Android Chrome, landscape, two thumbs. Personal u
 
 v1 is complete. Anything more comes from LATER.md, and only once the player has chosen it.
 
-Since then, asked for by the player: a stronger opponent with four plans. **Done.** "Looking really good", four
-wins in the first five matches. Suggested next, if the player chooses: an opponent that keeps up with them, then gun
-towers. Both are in LATER.md.
+Since then, asked for by the player:
+- A stronger opponent with four plans. **Done.** "Looking really good", four wins in the first five matches.
+- An opponent that keeps up with them, on a ladder of ten rungs. **Built,** waiting for feedback from the phone.
+- More maps. Asked about, not decided. See LATER.md.

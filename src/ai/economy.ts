@@ -5,7 +5,7 @@ import { cutOff, wayTo } from '../sim/haulers';
 import { isSolid, tileIndex } from '../sim/map';
 import { flowField } from '../sim/paths';
 import type { Command, Point, Unit, Wreck } from '../sim/world';
-import { planAt, type Rival } from './rival';
+import { planAt, rungOf, type Rival } from './rival';
 import { nearestTo, outmatched, underGun, type Scene } from './sight';
 
 // The half of its attention that runs the base: where the Haulers work, and what to buy.
@@ -119,7 +119,7 @@ function shop(rival: Rival, scene: Scene): Command | null {
   const waiting = (madeBy: BuildingType) => onOrder.filter((type) => CONFIG.units[type].madeBy === madeBy).length;
   if (haulers.length === 0) return make('hauler');
   if (have('workshop') === 0) return build('workshop', 0, 6);
-  if (count('hauler') < plan.haulers && waiting('base') === 0) return make('hauler');
+  if (count('hauler') < plan.haulers + rungOf(rival).moreHaulers && waiting('base') === 0) return make('hauler');
   const coming = buildings.some(({ type, toBuild }) => type === 'generator' && toBuild > 0);
   if (limit - running - ordered <= R.powerSpare && limit < CONFIG.economy.maxPower && !coming) return build('generator', -5, 6);
   if (have('workshop') < 2 && world.scrap[player]! >= R.scrapSpare) return build('workshop', 6, 6);
